@@ -45,8 +45,9 @@ function thresholdsFromLimits(limits) {
   return out;
 }
 
-/** O limite vale para esta matriz? (sem matriz definida = vale para todas) */
-const appliesTo = (ll, matrix) => !ll.applies_to_matrix || ll.applies_to_matrix === matrix;
+/** Mesma regra de limit_applies_to_matrix() no banco: 'any' vale para todas as matrizes. */
+export const appliesTo = (ll, matrix) =>
+  !ll.applies_to_matrix || ll.applies_to_matrix === "any" || ll.applies_to_matrix === matrix;
 
 /**
  * Um gráfico por matriz (água superficial, tratada…): cada matriz tem seus
@@ -54,10 +55,19 @@ const appliesTo = (ll, matrix) => !ll.applies_to_matrix || ll.applies_to_matrix 
  * água tratada sobre amostras de rio. Dentro do gráfico, uma linha por ponto
  * de coleta; pontos vermelhos = reprovaram em alguma lei.
  */
-function matrixCharts({ numeric, limits, verdicts, parameter }) {
+export function matrixCharts({ numeric, limits, verdicts, parameter }) {
   if (!numeric.length) return "";
   const badSamples = new Set(
     verdicts.filter((v) => v.verdict === "non_compliant").map((v) => v.sample_code),
+  );
+  // indeterminado = nenhuma reprovação, mas pelo menos uma lei sem como julgar
+  const unknownSamples = new Set(
+    verdicts
+      .filter((v) => v.verdict === "indeterminate" && !badSamples.has(v.sample_code))
+      .map((v) => v.sample_code),
+  );
+  const verdictsBySample = new Map(
+    verdicts.map((v) => [`${v.sample_code}|${v.law_short_name}`, v.verdict]),
   );
   const times = numeric.map((r) => new Date(r.collected_at).getTime());
   const tRange = [Math.min(...times), Math.max(...times)];
@@ -78,17 +88,48 @@ function matrixCharts({ numeric, limits, verdicts, parameter }) {
         if (!byPoint.has(r.point_name)) byPoint.set(r.point_name, []);
         byPoint.get(r.point_name).push(r);
       }
+      const mLimits = limits.filter((ll) => appliesTo(ll, m));
+      const unit = parameter.unit || "";
       const series = [...byPoint].map(([name, rs]) => ({
         name,
         color: pointColor.get(name),
-        points: rs.map((r) => ({
-          t: r.collected_at,
-          y: Number(r.value_numeric),
-          bad: badSamples.has(r.sample_code),
-          label: `${r.sample_code} · ${name} · ${formatDateTime(r.collected_at)} · ${formatNumber(r.value_numeric)} ${r.unit || parameter.unit || ""}${badSamples.has(r.sample_code) ? " · fora do limite" : ""}`,
-        })),
+        points: rs.map((r) => {
+          const bad = badSamples.has(r.sample_code);
+          const unknown = unknownSamples.has(r.sample_code);
+          const value = `${formatNumber(r.value_numeric)} ${r.unit || unit}`.trim();
+          // uma linha por lei que vale para esta matriz: limite + veredito desta amostra
+          const laws = mLimits.map((ll) => {
+            const v = verdictsBySample.get(`${r.sample_code}|${ll.law_short_name}`);
+            return {
+              law: ll.law_short_name,
+              limit: limitPhrase(ll),
+              verdict: v ? verdictLabel(v) : "sem veredito",
+              kind: v ? verdictKind(v) : "neutral",
+            };
+          });
+          return {
+            t: r.collected_at,
+            y: Number(r.value_numeric),
+            bad,
+            unknown,
+            href: `/amostras/${encodeURIComponent(r.sample_code)}`,
+            label: `${r.sample_code} · ${name} · ${formatDateTime(r.collected_at)} · ${value}${bad ? " · fora do limite" : ""}`,
+            tip: {
+              title: r.sample_code,
+              value,
+              status: bad ? "Fora do limite" : unknown ? "Indeterminado" : "Dentro dos limites",
+              bad,
+              unknown,
+              rows: [
+                ["Ponto", name],
+                ["Coleta", formatDateTime(r.collected_at)],
+                ["Matriz", matrixLabel(r.matrix)],
+              ],
+              laws,
+            },
+          };
+        }),
       }));
-      const mLimits = limits.filter((ll) => appliesTo(ll, m));
       const thresholds = thresholdsFromLimits(mLimits);
       const svg = timeChart({ series, thresholds, yUnit: parameter.unit || "", tRange });
       const legend = series
@@ -111,7 +152,11 @@ function matrixCharts({ numeric, limits, verdicts, parameter }) {
           <h4>${escapeHtml(matrixLabel(m))}</h4>
           <span class="muted small">${rows.length} resultado(s)${outCount ? ` · <strong class="text-bad">${outCount} fora do limite</strong>` : ""}</span>
         </div>
-        <ul class="chart-legend">${legend}<li><span class="legend-dot"></span>fora do limite</li></ul>
+        <ul class="chart-legend">${legend}<li><span class="legend-dot"></span>fora do limite</li>${
+          rows.some((r) => unknownSamples.has(r.sample_code))
+            ? `<li><span class="legend-dot legend-dot-unknown"></span>indeterminado</li>`
+            : ""
+        }</ul>
         <div class="chart-wrap">${svg}</div>
         <p class="muted small chart-panel-note">${lawsNote}</p>
       </div>`;
@@ -130,7 +175,10 @@ export function renderTimeline({ timeline, catalog, selectedCode }) {
   // limites de matrizes sem nenhuma amostra: avisados à parte, fora dos gráficos
   const presentMatrices = new Set(numeric.map((r) => r.matrix));
   const unused = limits.filter(
-    (ll) => ll.applies_to_matrix && !presentMatrices.has(ll.applies_to_matrix),
+    (ll) =>
+      ll.applies_to_matrix &&
+      ll.applies_to_matrix !== "any" &&
+      !presentMatrices.has(ll.applies_to_matrix),
   );
   const limitLegend = !limits.length
     ? `<p class="muted">Nenhum limite carregado para este parâmetro.</p>`

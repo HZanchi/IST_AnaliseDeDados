@@ -249,16 +249,27 @@ export const routes = [
           404,
         );
       }
-      const comparative = await getComparative(picked.code);
-      if (!comparative) {
+      // B: o pedido, ou o parâmetro com mais resultados que não seja o A
+      const requestedB = query.get("param2");
+      const pickedB =
+        (requestedB &&
+          (catalog.find((p) => p.code.toLowerCase() === requestedB.toLowerCase()) ||
+            (await getParameterByCode(requestedB)))) ||
+        [...catalog]
+          .filter((p) => p.code !== picked.code)
+          .sort((x, y) => (y.result_count || 0) - (x.result_count || 0))[0] ||
+        picked;
+      const [a, b] = await Promise.all([
+        getComparative(picked.code),
+        getComparative(pickedB.code),
+      ]);
+      if (!a || !b) {
         return html(
           errorPage("Parâmetro não encontrado", `Nenhum parâmetro com o código "${picked.code}".`),
           404,
         );
       }
-      return html(
-        renderComparative({ comparative, catalog, selectedCode: picked.code }),
-      );
+      return html(renderComparative({ a, b, catalog }));
     },
   },
   {

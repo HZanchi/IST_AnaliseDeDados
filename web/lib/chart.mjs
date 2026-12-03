@@ -59,7 +59,15 @@ export function timeChart({ series = [], thresholds = [], yUnit = "", tRange = n
     .map((s) => ({
       ...s,
       data: s.points
-        .map((p) => ({ t: toMs(p.t), y: Number(p.y), label: p.label || "", bad: !!p.bad }))
+        .map((p) => ({
+          t: toMs(p.t),
+          y: Number(p.y),
+          label: p.label || "",
+          bad: !!p.bad,
+          unknown: !p.bad && !!p.unknown,
+          tip: p.tip || null,
+          href: p.href || "",
+        }))
         .filter((p) => !Number.isNaN(p.t) && !Number.isNaN(p.y))
         .sort((a, b) => a.t - b.t),
     }))
@@ -151,12 +159,21 @@ export function timeChart({ series = [], thresholds = [], yUnit = "", tRange = n
           .join(" ")}"/>`,
     )
     .join("");
+  // cada ponto: área de toque invisível maior + bolinha; o cartão de hover
+  // (CHART_TIP_SCRIPT em html.mjs) lê o JSON de data-tip
   const dots = lines
     .flatMap((s) =>
-      s.data.map(
-        (d) =>
-          `<circle class="chart-dot${d.bad ? " chart-dot-bad" : ""}" cx="${x(d.t).toFixed(1)}" cy="${y(d.y).toFixed(1)}" r="${d.bad ? 5.5 : 4.5}" style="fill:${d.bad ? "#c0392b" : s.color}"><title>${esc(d.label)}</title></circle>`,
-      ),
+      s.data.map((d) => {
+        const cx = x(d.t).toFixed(1);
+        const cy = y(d.y).toFixed(1);
+        const fill = d.bad ? "#c0392b" : d.unknown ? "#9ca3af" : s.color;
+        const tip = d.tip ? ` data-tip="${esc(JSON.stringify({ ...d.tip, color: fill }))}"` : "";
+        const href = d.href ? ` data-href="${esc(d.href)}"` : "";
+        return `<g class="chart-pt${d.href ? " chart-pt-link" : ""}"${tip}${href} tabindex="0" aria-label="${esc(d.label)}">
+          <circle class="chart-hit" cx="${cx}" cy="${cy}" r="12"></circle>
+          <circle class="chart-dot${d.bad ? " chart-dot-bad" : d.unknown ? " chart-dot-unknown" : ""}" cx="${cx}" cy="${cy}" r="${d.bad ? 5.5 : 4.5}" style="fill:${fill}">${d.tip ? "" : `<title>${esc(d.label)}</title>`}</circle>
+        </g>`;
+      }),
     )
     .join("");
 

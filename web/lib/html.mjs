@@ -163,6 +163,85 @@ const SELECT_SCRIPT = `<script>
 })();
 </script>`;
 
+/*
+ * Cartão de hover dos gráficos: cada ponto (.chart-pt) traz um JSON em
+ * data-tip; o cartão é montado com textContent (nada de HTML vindo do dado).
+ * Clique (ou Enter) num ponto com data-href abre a amostra.
+ */
+const CHART_TIP_SCRIPT = `<script>
+(function () {
+  var tip = document.createElement("div");
+  tip.className = "chart-tip";
+  tip.setAttribute("role", "tooltip");
+  document.body.appendChild(tip);
+  var current = null;
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function show(pt) {
+    var d;
+    try { d = JSON.parse(pt.getAttribute("data-tip")); } catch (e) { return; }
+    current = pt;
+    tip.innerHTML = "";
+    var head = el("div", "chart-tip-head");
+    var sw = el("span", "chart-tip-swatch"); sw.style.background = d.color;
+    head.appendChild(sw);
+    head.appendChild(el("strong", "", d.title));
+    head.appendChild(el("span", "chart-tip-status " + (d.bad ? "is-bad" : d.unknown ? "is-unknown" : "is-ok"), d.status));
+    tip.appendChild(head);
+    tip.appendChild(el("div", "chart-tip-value" + (d.bad ? " is-bad" : ""), d.value));
+    var dl = el("dl", "chart-tip-rows");
+    (d.rows || []).forEach(function (r) { dl.appendChild(el("dt", "", r[0])); dl.appendChild(el("dd", "", r[1])); });
+    tip.appendChild(dl);
+    if (d.laws && d.laws.length) {
+      var ul = el("ul", "chart-tip-laws");
+      d.laws.forEach(function (l) {
+        var li = el("li");
+        li.appendChild(el("span", "chart-tip-law", l.law));
+        li.appendChild(el("span", "chart-tip-limit", l.limit));
+        li.appendChild(el("span", "badge badge-" + l.kind, l.verdict));
+        ul.appendChild(li);
+      });
+      tip.appendChild(ul);
+    }
+    if (pt.getAttribute("data-href")) tip.appendChild(el("div", "chart-tip-hint", "clique para abrir a amostra"));
+    pt.classList.add("is-active");
+    tip.classList.add("open");
+    place(pt);
+  }
+  function place(pt) {
+    var r = pt.querySelector(".chart-dot").getBoundingClientRect();
+    var w = tip.offsetWidth, h = tip.offsetHeight, gap = 12;
+    var x = r.left + r.width / 2 + gap;
+    if (x + w > window.innerWidth - 8) x = r.left + r.width / 2 - gap - w;
+    var y = r.top + r.height / 2 - h / 2;
+    y = Math.max(8, Math.min(y, window.innerHeight - h - 8));
+    tip.style.left = Math.max(8, x) + "px";
+    tip.style.top = y + "px";
+  }
+  function hide() {
+    if (current) current.classList.remove("is-active");
+    current = null;
+    tip.classList.remove("open");
+  }
+  document.querySelectorAll(".chart-pt[data-tip]").forEach(function (pt) {
+    pt.addEventListener("mouseenter", function () { show(pt); });
+    pt.addEventListener("mouseleave", hide);
+    pt.addEventListener("focus", function () { show(pt); });
+    pt.addEventListener("blur", hide);
+    var href = pt.getAttribute("data-href");
+    if (href) {
+      pt.addEventListener("click", function () { location.href = href; });
+      pt.addEventListener("keydown", function (e) { if (e.key === "Enter") location.href = href; });
+    }
+  });
+  window.addEventListener("scroll", function () { if (current) place(current); }, { passive: true });
+})();
+</script>`;
+
 const SORT_SCRIPT = `<script>
 (function () {
   function key(cell) {
@@ -258,7 +337,8 @@ ${body}
 </main>
 <footer>Dashboard de conformidade — ensaios × limites por legislação (CONAMA · WHO · EU · EPA) · renderizado no servidor, sem etapa de build</footer>
 ${body.includes('class="sortable"') ? SORT_SCRIPT : ""}
-${body.includes('class="filters"') ? SELECT_SCRIPT : ""}
+${body.includes('class="filters') ? SELECT_SCRIPT : ""}
+${body.includes("data-tip=") ? CHART_TIP_SCRIPT : ""}
 </body>
 </html>`;
 }

@@ -1,4 +1,4 @@
-import { escapeHtml, badge, table, layout, notice } from "../lib/html.mjs";
+import { escapeHtml, badge, table, layout } from "../lib/html.mjs";
 import {
   formatDateTime,
   formatNumber,
@@ -10,50 +10,145 @@ import {
   basisLabel,
   conversionLabel,
   canonicalMissing,
+  limitPhrase,
 } from "../lib/format.mjs";
+import { matrixCharts, appliesTo } from "./timeline.mjs";
 
-function parameterForm(catalog, selected) {
-  if (!catalog.length) return "";
+/* ------------------------------------------------------------------ */
+/* formulário: parâmetro A × parâmetro B                               */
+/* ------------------------------------------------------------------ */
+
+function paramSelect(name, catalog, selected) {
   const options = catalog
     .map(
       (p) =>
-        `<option value="${escapeHtml(p.code)}" ${p.code === selected ? "selected" : ""}>${escapeHtml(p.name)}</option>`,
+        `<option value="${escapeHtml(p.code)}" ${p.code === selected ? "selected" : ""}>${escapeHtml(p.name)}${p.result_count ? ` — ${p.result_count} resultado(s)` : ""}</option>`,
     )
     .join("");
-  return `<form class="filters" method="get" action="/comparativo">
-    <label>Parâmetro
-      <select name="param">${options}</select>
-    </label>
+  return `<select name="${name}">${options}</select>`;
+}
+
+function compareForm(catalog, codeA, codeB) {
+  if (!catalog.length) return "";
+  return `<form class="filters cmp-form" method="get" action="/comparativo">
+    <label>Parâmetro A ${paramSelect("param", catalog, codeA)}</label>
+    <a class="cmp-swap" href="/comparativo?param=${encodeURIComponent(codeB)}&amp;param2=${encodeURIComponent(codeA)}" title="Trocar A e B" aria-label="Trocar A e B">⇄</a>
+    <label>Parâmetro B ${paramSelect("param2", catalog, codeB)}</label>
     <button type="submit">Comparar</button>
   </form>`;
 }
 
-function conversionChip(limit) {
-  const status = limit.conversion_status || "exact";
-  const tone =
-    status === "ambiguous" ? "bad" : status === "converted" ? "warn" : "ok";
-  const chip = badge(tone, conversionLabel(status));
-  const note = limit.conversion_note
-    ? `<div class="muted small">${escapeHtml(limit.conversion_note)}</div>`
-    : "";
-  return chip + note;
+/* ------------------------------------------------------------------ */
+/* blocos de uma coluna                                                */
+/* ------------------------------------------------------------------ */
+
+const SEVERITY = { non_compliant: 3, indeterminate: 2, compliant: 1 };
+
+/** Pior veredito de cada amostra para este parâmetro (regra do roll-up). */
+function worstBySample(verdicts) {
+  const out = new Map();
+  for (const v of verdicts) {
+    const cur = out.get(v.sample_code);
+    if (!cur || (SEVERITY[v.verdict] || 0) > (SEVERITY[cur] || 0)) out.set(v.sample_code, v.verdict);
+  }
+  return out;
 }
 
-export function renderComparative({ comparative, catalog, selectedCode }) {
-  const { parameter, limits, results, verdicts } = comparative;
+function summaryStats({ results, verdicts, parameter }) {
+  const numeric = results.filter((r) => r.value_numeric !== null && r.value_numeric !== undefined);
+  const worst = worstBySample(verdicts);
+  const bad = [...worst.values()].filter((v) => v === "non_compliant").length;
+  const last = numeric[0]; // resultados vêm do mais recente para o mais antigo
+  const unit = parameter.unit || "";
+  const item = (value, label, tone = "") =>
+    `<div class="cmp-stat${tone ? ` cmp-stat-${tone}` : ""}"><strong>${value}</strong><span>${label}</span></div>`;
+  return `<div class="cmp-stats">
+    ${item(results.length, "resultados")}
+    ${item(bad, "amostras fora do limite", bad ? "bad" : "ok")}
+    ${item(
+      last ? `${formatNumber(last.value_numeric)} <small>${escapeHtml(last.unit || unit)}</small>` : "—",
+      last ? `último · ${escapeHtml(formatDateTime(last.collected_at).slice(0, 10))}` : "sem valor numérico",
+    )}
+  </div>`;
+}
 
-  const verdictKey = new Map(
-    verdicts.map((v) => [`${v.sample_code}|${v.law_code}`, v]),
-  );
+/**
+ * Uma linha por lei: o limite e uma barra com o pior valor medido nas
+ * amostras a que esse limite se aplica (mesma matriz). Passou do limite = vermelho.
+ */
+function limitGauges({ limits, results, parameter }) {
+  if (!limits.length) {
+    return `<div class="empty">Nenhuma legislação carregada tem limite para este parâmetro.</div>`;
+  }
+  const numeric = results.filter((r) => r.value_numeric !== null && r.value_numeric !== undefined);
+  const rows = limits.map((ll) => {
+    const scope =
+      ll.applies_to_matrix === "any" ? "todas as matrizes" : matrixLabel(ll.applies_to_matrix);
+    const head = `<div class="gauge-head">
+        <span class="gauge-law">${escapeHtml(ll.law_short_name)}</span>
+        <span class="gauge-scope">${escapeHtml(scope)}</span>
+        <strong class="gauge-limit">${escapeHtml(limitPhrase(ll))}</strong>
+      </div>`;
 
+    const values = numeric
+      .filter((r) => appliesTo(ll, r.matrix))
+      .map((r) => Number(r.value_numeric));
+    const unit = ll.unit || parameter.unit || "";
+    const kind = ll.limit_kind;
+    const numericLimit =
+      !canonicalMissing(ll) &&
+      ((kind === "max" || kind === "min") ? ll.limit_value !== null : kind === "range");
+
+    if (!numericLimit) {
+      return `<li class="gauge">${head}<p class="gauge-note">${
+        kind === "text" ? "Limite descritivo, sem valor numérico para comparar." : "Valor canônico pendente de conferência."
+      }</p></li>`;
+    }
+    if (!values.length) {
+      return `<li class="gauge">${head}<p class="gauge-note">Nenhuma amostra desta matriz.</p></li>`;
+    }
+
+    // pior caso: o maior valor contra um máximo, o menor contra um mínimo
+    const maxV = Math.max(...values);
+    const minV = Math.min(...values);
+    let ratio, worstV, out, text;
+    if (kind === "max" || kind === "range") {
+      const lim = Number(kind === "max" ? ll.limit_value : ll.limit_upper);
+      worstV = maxV;
+      ratio = lim > 0 ? maxV / lim : maxV > 0 ? 2 : 0;
+      out = maxV > lim;
+    }
+    if (kind === "min" || (kind === "range" && !out)) {
+      const lim = Number(kind === "min" ? ll.limit_value : ll.limit_lower);
+      if (kind === "min" || minV < lim) {
+        worstV = minV;
+        ratio = minV > 0 ? lim / minV : 2;
+        out = minV < lim;
+      }
+    }
+    const pct = Math.round(ratio * 100);
+    // a barra vai até 200% do limite; o traço vertical marca 100%
+    const width = Math.min(ratio / 2, 1) * 100;
+    text = out
+      ? `pior valor <strong>${formatNumber(worstV)} ${escapeHtml(unit)}</strong> — ${kind === "min" ? "abaixo" : "acima"} do limite${pct >= 200 ? ` (${pct}% dele)` : ""}`
+      : `pior valor <strong>${formatNumber(worstV)} ${escapeHtml(unit)}</strong> — dentro do limite`;
+    return `<li class="gauge${out ? " gauge-out" : ""}">${head}
+      <div class="gauge-track" title="${escapeHtml(`${pct}% do limite`)}">
+        <span class="gauge-fill" style="width:${width.toFixed(1)}%"></span>
+        <span class="gauge-mark"></span>
+      </div>
+      <p class="gauge-note">${text} · ${values.length} amostra(s)</p>
+    </li>`;
+  });
+  return `<ul class="gauges">${rows.join("")}</ul>`;
+}
+
+function technicalDetails({ parameter, limits }) {
   const meta = table({
     head: ["Campo", "Valor"],
-    empty: "—",
     rows: [
       ["Código", `<code>${escapeHtml(parameter.code)}</code>`],
-      ["Categoria", escapeHtml(parameter.category)],
       ["Tipo", escapeHtml(parameter.data_type)],
-      ["Unidade canônica", escapeHtml(parameter.unit || "—")],
       ["Limite de detecção", escapeHtml(formatNumber(parameter.detection_limit))],
       [
         "Faixa ideal (informativa)",
@@ -61,111 +156,141 @@ export function renderComparative({ comparative, catalog, selectedCode }) {
           ? `${formatNumber(parameter.ideal_range_lower)} – ${formatNumber(parameter.ideal_range_upper)} ${escapeHtml(parameter.unit || "")}`
           : "—",
       ],
-      ["Sínimos", parameter.synonyms?.length ? parameter.synonyms.map(escapeHtml).join(", ") : "—"],
-      ["Descrição", parameter.description ? escapeHtml(parameter.description) : "—"],
+      ["Sinônimos", parameter.synonyms?.length ? parameter.synonyms.map(escapeHtml).join(", ") : "—"],
       ["Método", parameter.method_reference ? escapeHtml(parameter.method_reference) : "—"],
     ],
   });
-
-  const limitsBlock = limits.length
+  const lawTable = limits.length
     ? table({
-        head: [
-          "Legislação",
-          "Valor publicado (como a lei escreve)",
-          "Valor normalizado (para comparação)",
-          "Abrangência",
-          "Tipo",
-          "Conversão",
-          "Citação",
-        ],
-        empty: "Nenhum limite carregado.",
-        rows: limits.map((ll) => {
-          const published =
-            ll.limit_kind === "text"
-              ? escapeHtml(ll.limit_text || "—")
-              : `<strong>${escapeHtml(publishedPhrase(ll))}</strong>`;
-          const canonical =
-            ll.limit_kind === "text"
-              ? escapeHtml(ll.limit_text || "—")
-              : canonicalMissing(ll)
-                ? `${badge("warn", "pendente")}<br><span class="muted small">valor canônico nulo — conversão ambígua, exige conferência humana</span>`
-                : `<strong>${escapeHtml(canonicalPhrase(ll))}</strong>`;
-          return [
-            `${escapeHtml(ll.law_short_name)}<br><span class="muted">${escapeHtml(ll.issuing_body)}</span>`,
-            published,
-            canonical,
-            `${ll.applies_to_matrix === "any" ? badge("neutral", "todas as matrizes") : escapeHtml(matrixLabel(ll.applies_to_matrix))}<br><span class="muted">${escapeHtml(limitTierLabel(ll.limit_tier))} · ${escapeHtml(basisLabel(ll.basis))}</span>`,
-            escapeHtml(limitKindLabel(ll.limit_kind)),
-            conversionChip(ll),
-            escapeHtml(ll.citation || "—"),
-          ];
-        }),
+        head: ["Lei", "Publicado", "Normalizado", "Conversão", "Citação"],
+        rows: limits.map((ll) => [
+          `${escapeHtml(ll.law_short_name)}<br><span class="muted small">${escapeHtml(limitKindLabel(ll.limit_kind))} · ${escapeHtml(limitTierLabel(ll.limit_tier))} · ${escapeHtml(basisLabel(ll.basis))}</span>`,
+          escapeHtml(publishedPhrase(ll)),
+          canonicalMissing(ll) ? badge("warn", "pendente") : escapeHtml(canonicalPhrase(ll)),
+          conversionChip(ll),
+          `<span class="small">${escapeHtml(ll.citation || "—")}</span>`,
+        ]),
       })
-    : `<div class="empty">Este parâmetro ainda não tem limite em nenhuma legislação carregada.</div>`;
-
-  const resultsBlock = results.length
-    ? table({
-        head: ["Amostra", "Coleta", "Ponto", "Valor", "Vereditos por legislação"],
-        empty: "Sem resultados.",
-        rows: results.map((r) => {
-          const chips = limits
-            .map((ll) => {
-              const v = verdictKey.get(`${r.sample_code}|${ll.law_code}`);
-              if (!v) return "";
-              return `<span class="law-chip">${escapeHtml(ll.law_short_name)} ${badge(verdictKind(v.verdict), verdictLabel(v.verdict))}</span>`;
-            })
-            .filter(Boolean)
-            .join(" ");
-          return [
-            `<a href="/amostras/${encodeURIComponent(r.sample_code)}"><code>${escapeHtml(r.sample_code)}</code></a>`,
-            formatDateTime(r.collected_at),
-            escapeHtml(r.point_name),
-            `<strong>${formatNumber(r.value_numeric)}</strong> <span class="unit">${escapeHtml(r.unit || parameter.unit || "")}</span>`,
-            chips || `<span class="muted">sem veredito</span>`,
-          ];
-        }),
-      })
-    : `<div class="empty">Nenhum resultado medido para este parâmetro ainda.</div>`;
-
-  const body = `
-<section>
-  <h2>Parâmetro × legislação</h2>
-  <p class="muted">O mesmo parâmetro comparado às leis carregadas: o valor <strong>publicado</strong> é o que o texto da lei cita (relatórios citam assim); o valor <strong>normalizado</strong> é o que o banco usa para comparar com o resultado medido — decisão aprovada do esquema.</p>
-  ${parameterForm(catalog, selectedCode)}
-</section>
-
-<section>
-  <h3>${escapeHtml(parameter.name)}</h3>
-  ${meta}
-</section>
-
-<section>
-  <h2>Limites por legislação (${limits.length})</h2>
-  ${limitsBlock}
-</section>
-
-<section>
-  <h2>Resultados medidos (${results.length})</h2>
-  ${resultsBlock}
-</section>
-
-${
-  results.length && !verdicts.length
-    ? notice({
-        tone: "warn",
-        title: "Resultados sem veredito.",
-        body: "Há valores medidos, mas nenhum veredito gravado em <code>compliance_verdicts</code> para este parâmetro.",
-      })
-    : ""
+    : "";
+  return `<details class="collapse cmp-details">
+    <summary>Ficha técnica, conversões e citações</summary>
+    ${parameter.description ? `<p class="muted small">${escapeHtml(parameter.description)}</p>` : ""}
+    ${meta}
+    ${lawTable}
+  </details>`;
 }
 
-<p><a href="/limites?param=${encodeURIComponent(selectedCode)}">Ver esta lista na visão de limites →</a> · <a href="/resultados?param=${encodeURIComponent(selectedCode)}">Ver a série temporal →</a></p>`;
+function column(letter, comparative) {
+  const { parameter, limits, results, verdicts } = comparative;
+  const numeric = [...results]
+    .filter((r) => r.value_numeric !== null && r.value_numeric !== undefined)
+    .reverse(); // gráfico em ordem cronológica
+  const charts = matrixCharts({ numeric, limits, verdicts, parameter });
+  return `<article class="cmp-col cmp-col-${letter.toLowerCase()}">
+    <header class="cmp-head">
+      <span class="cmp-letter">${letter}</span>
+      <div>
+        <h3>${escapeHtml(parameter.name)}</h3>
+        <span class="muted small">${escapeHtml(parameter.category)} · ${escapeHtml(parameter.unit || "sem unidade")}</span>
+      </div>
+      <a class="cmp-link small" href="/resultados?param=${encodeURIComponent(parameter.code)}">série completa →</a>
+    </header>
+    ${summaryStats(comparative)}
+    <h4 class="cmp-sub">Limite × pior valor medido</h4>
+    ${limitGauges(comparative)}
+    <h4 class="cmp-sub">No tempo</h4>
+    ${charts || `<div class="empty">Sem valores numéricos para traçar.</div>`}
+    ${technicalDetails(comparative)}
+  </article>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* tabela conjunta: mesma amostra, A e B lado a lado                    */
+/* ------------------------------------------------------------------ */
+
+function valueCell(r, verdict, unit) {
+  if (!r) return `<span class="muted">—</span>`;
+  const v =
+    r.value_numeric !== null && r.value_numeric !== undefined
+      ? formatNumber(r.value_numeric)
+      : escapeHtml(r.value_text || "—");
+  const tone = verdict ? verdictKind(verdict) : "";
+  return `<span class="cmp-val${tone ? ` cmp-val-${tone}` : ""}">${v} <small>${escapeHtml(r.unit || unit || "")}</small></span>${
+    verdict ? ` ${badge(verdictKind(verdict), verdictLabel(verdict))}` : ""
+  }`;
+}
+
+function pairedTable(a, b) {
+  const byA = new Map(a.results.map((r) => [r.sample_code, r]));
+  const byB = new Map(b.results.map((r) => [r.sample_code, r]));
+  const wA = worstBySample(a.verdicts);
+  const wB = worstBySample(b.verdicts);
+  const codes = [...new Set([...byA.keys(), ...byB.keys()])];
+  const rows = codes
+    .map((code) => byA.get(code) || byB.get(code))
+    .sort((x, y) => new Date(y.collected_at) - new Date(x.collected_at))
+    .map((r) => [
+      `<a href="/amostras/${encodeURIComponent(r.sample_code)}"><code>${escapeHtml(r.sample_code)}</code></a>`,
+      formatDateTime(r.collected_at),
+      `<span class="cell-wrap">${escapeHtml(r.point_name)}</span>`,
+      valueCell(byA.get(r.sample_code), wA.get(r.sample_code), a.parameter.unit),
+      valueCell(byB.get(r.sample_code), wB.get(r.sample_code), b.parameter.unit),
+    ]);
+  return table({
+    head: [
+      "Amostra",
+      "Coleta",
+      "Ponto",
+      `<span class="cmp-letter cmp-letter-sm">A</span> ${escapeHtml(a.parameter.name)}`,
+      `<span class="cmp-letter cmp-letter-sm cmp-letter-b">B</span> ${escapeHtml(b.parameter.name)}`,
+    ],
+    rows,
+    sortable: true,
+    empty: "Nenhum dos dois parâmetros tem resultados medidos.",
+  });
+}
+
+/* ------------------------------------------------------------------ */
+
+export function renderComparative({ a, b, catalog }) {
+  const same = a.parameter.code === b.parameter.code;
+  const body = `
+<section>
+  <h2>Comparativo de parâmetros</h2>
+  <p class="muted">Escolha dois parâmetros para ver lado a lado: limites de cada lei, o pior valor medido contra cada limite e a evolução no tempo.</p>
+  ${compareForm(catalog, a.parameter.code, b.parameter.code)}
+</section>
+
+<div class="cmp-grid">
+  ${column("A", a)}
+  ${same ? `<article class="cmp-col"><div class="empty">Escolha um parâmetro B diferente do A.</div></article>` : column("B", b)}
+</div>
+
+${
+  same
+    ? ""
+    : `<section>
+  <h2>Mesma amostra, lado a lado <span class="h2-hint">clique no título de uma coluna para ordenar</span></h2>
+  ${pairedTable(a, b)}
+</section>`
+}`;
 
   return layout({
-    title: `Projeto IST — ${parameter.name} × legislação`,
+    title: `Projeto IST — ${a.parameter.name} × ${b.parameter.name}`,
     active: "comparative",
     body,
   });
+}
+
+/* ------------------------------------------------------------------ */
+
+function conversionChip(limit) {
+  const status = limit.conversion_status || "exact";
+  const tone = status === "ambiguous" ? "bad" : status === "converted" ? "warn" : "ok";
+  const note = limit.conversion_note
+    ? `<div class="muted small">${escapeHtml(limit.conversion_note)}</div>`
+    : "";
+  return badge(tone, conversionLabel(status)) + note;
 }
 
 function publishedPhrase(ll) {
