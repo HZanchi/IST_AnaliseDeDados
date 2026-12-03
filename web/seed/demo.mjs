@@ -113,6 +113,9 @@ async function main() {
   }
 }
 
+/** Analistas genéricos da demonstração, em rodízio por amostra. */
+const DEMO_ANALYSTS = ["Analista A", "Analista B", "Analista C"];
+
 async function purgeDemo(client) {
   const before = await client.query(
     `SELECT count(*)::int AS n FROM samples WHERE metadata->>'demo' = 'true'`,
@@ -253,8 +256,8 @@ async function seedDemo(client) {
         const res = await client.query(
           `INSERT INTO results
              (sample_id, parameter_id, replicate, value_numeric, unit, censored,
-              data_status, laboratory, measured_at, reported_at, metadata)
-           VALUES ($1,$2,1,$3,$4,$5,$6,$7,$8,$9,'{"demo":true}'::jsonb)
+              data_status, laboratory, analyst, measured_at, reported_at, metadata)
+           VALUES ($1,$2,1,$3,$4,$5,$6,$7,$8,$9,$10,'{"demo":true}'::jsonb)
            RETURNING id`,
           [
             sampleId,
@@ -264,6 +267,7 @@ async function seedDemo(client) {
             isCensored ? "below_dl" : null,
             dataStatus,
             "Laboratório de demonstração",
+            DEMO_ANALYSTS[i % DEMO_ANALYSTS.length],
             new Date(collectedAt.getTime() + 24 * 3600 * 1000),
             new Date(collectedAt.getTime() + 48 * 3600 * 1000),
           ],

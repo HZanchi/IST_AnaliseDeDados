@@ -93,25 +93,92 @@ function formatResultValue(result) {
   return result.value_text || "—";
 }
 
+/** "acima do limite" / "abaixo do mínimo"… comparando o valor medido com o limite. */
+function direction(value, j) {
+  const v = Number(value);
+  if (j.limit_kind === "max") return "acima do máximo";
+  if (j.limit_kind === "min") return "abaixo do mínimo";
+  if (j.limit_kind === "range") {
+    if (j.limit_upper !== null && v > Number(j.limit_upper)) return "acima da faixa";
+    if (j.limit_lower !== null && v < Number(j.limit_lower)) return "abaixo da faixa";
+    return "fora da faixa";
+  }
+  return "fora do limite";
+}
+
+/**
+ * Explicação direta do veredito: quais parâmetros reprovaram, com o valor
+ * medido e o limite de cada lei; ou o que impediu o julgamento.
+ */
+function whyBlock(detail) {
+  const valueOf = (r) =>
+    `${formatResultValue(r)} ${r.unit || r.parameter_unit || ""}`.trim();
+  const failing = detail.results
+    .map((r) => ({ r, js: r.judges.filter((j) => j.verdict === "non_compliant") }))
+    .filter((x) => x.js.length);
+  const unknown = detail.results
+    .map((r) => ({ r, js: r.judges.filter((j) => j.verdict === "indeterminate") }))
+    .filter((x) => x.js.length);
+
+  if (failing.length) {
+    const items = failing
+      .map(({ r, js }) => {
+        const limits = js
+          .map((j) => `${escapeHtml(limitPhrase(j))} <span class="why-law">${escapeHtml(j.law_short_name)}</span>`)
+          .join(" · ");
+        return `<li><strong>${escapeHtml(r.parameter_name)}</strong> mediu <strong class="why-bad">${escapeHtml(valueOf(r))}</strong> — ${escapeHtml(direction(r.value_numeric, js[0]))}: ${limits}</li>`;
+      })
+      .join("");
+    return `<div class="why">
+      <p class="why-title">Não conforme porque ${failing.length === 1 ? "1 parâmetro passou" : `${failing.length} parâmetros passaram`} do limite:</p>
+      <ul class="why-list">${items}</ul>
+    </div>`;
+  }
+  if (unknown.length) {
+    const items = unknown
+      .map(
+        ({ r, js }) =>
+          `<li><strong>${escapeHtml(r.parameter_name)}</strong> (${escapeHtml(valueOf(r))}) — ${escapeHtml(js[0].reason || "não foi possível comparar com o limite")}</li>`,
+      )
+      .join("");
+    return `<div class="why">
+      <p class="why-title">Indeterminado: nenhum parâmetro reprovou, mas ${unknown.length === 1 ? "1 não pôde" : `${unknown.length} não puderam`} ser julgado(s):</p>
+      <ul class="why-list">${items}</ul>
+    </div>`;
+  }
+  if (detail.state === "compliant") {
+    return `<div class="why"><p class="why-title why-ok">Todos os ${detail.judged_limits} limites aplicáveis foram atendidos.</p></div>`;
+  }
+  return "";
+}
+
 export function renderSampleDetail(detail, { demo = false } = {}) {
   if (!detail) return null;
   const { sample } = detail;
 
-  const perLawChips = detail.perLaw.length
-    ? `<ul class="chips">${detail.perLaw
+  // só as leis que se aplicam à amostra; "sem limite aplicável" fica escondido
+  const lawRows = detail.perLaw.filter((row) => row.sample_verdict !== "no_limit");
+  const failedBy = (law) =>
+    detail.results
+      .filter((r) => r.judges.some((j) => j.law_short_name === law && j.verdict === "non_compliant"))
+      .map((r) => r.parameter_name);
+  const perLawChips = lawRows.length
+    ? `<ul class="law-list">${lawRows
         .map((row) => {
-          const counts = Number(row.verdict_count)
-            ? ` <span class="muted">${Number(row.compliant_count)}/${Number(row.verdict_count)} conformes</span>`
-            : row.sample_verdict === "no_limit"
-              ? ` <span class="muted">nenhum limite desta lei cobre esta matriz/data</span>`
-              : ` <span class="muted">${Number(row.covering_limits ?? 0)} limite(s) aplicável(eis), nenhum veredito</span>`;
-          return `<li>${escapeHtml(row.legislation_short_name)} — ${badge(
-            verdictKind(row.sample_verdict),
-            verdictLabel(row.sample_verdict),
-          )}${counts}</li>`;
+          const total = Number(row.verdict_count);
+          const ok = Number(row.compliant_count);
+          const failed = failedBy(row.legislation_short_name);
+          const detailText = total
+            ? `${ok} de ${total} parâmetro(s) conforme(s)${failed.length ? ` · reprovou: <strong>${failed.map(escapeHtml).join(", ")}</strong>` : ""}`
+            : `${Number(row.covering_limits ?? 0)} limite(s) aplicável(eis), nenhum veredito`;
+          return `<li>
+            <span class="law-list-name">${escapeHtml(row.legislation_short_name)}</span>
+            ${badge(verdictKind(row.sample_verdict), verdictLabel(row.sample_verdict))}
+            <span class="law-list-detail">${detailText}</span>
+          </li>`;
         })
         .join("")}</ul>`
-    : `<p class="muted">Nenhum veredito registrado para esta amostra.</p>`;
+    : `<p class="muted">Nenhuma legislação carregada se aplica a esta amostra.</p>`;
 
   const coverageLine = `${detail.result_count} resultado(s) · ${detail.applicable_limits} limite(s) aplicável(eis) · ${detail.judged_limits} já julgado(s)`;
 
@@ -127,14 +194,10 @@ export function renderSampleDetail(detail, { demo = false } = {}) {
         · ${escapeHtml(matrixLabel(sample.matrix))}
         · status ${escapeHtml(sampleStatusLabel(sample.status))}
       </p>
-      <p class="muted">${escapeHtml(coverageLine)}${
-        sample.region ? ` · ${escapeHtml(sample.region)}` : ""
-      }${sample.water_body ? ` · ${escapeHtml(sample.water_body)}` : ""}${
-        sample.collected_by ? ` · coletada por ${escapeHtml(sample.collected_by)}` : ""
-      }${sample.field_notes ? ` · observações: ${escapeHtml(sample.field_notes)}` : ""}</p>
+      ${whyBlock(detail)}
     </div>
   </div>
-  ${demo ? notice({ tone: "warn", title: "Amostra de demonstração.", body: "Inserida por <code>npm run demo:seed</code> para ilustrar o dashboard; remova com <code>npm run demo:purge</code>." }) : ""}
+  ${demo ? `<p class="demo-note">Amostra de demonstração — inserida por <code>npm run demo:seed</code>; remova com <code>npm run demo:purge</code>.</p>` : ""}
   <p class="no-print"><a class="btn btn-primary" href="/amostras/${encodeURIComponent(sample.code)}/relatorio">Emitir relatório de ensaio</a></p>
 </section>
 
@@ -172,6 +235,10 @@ export function renderSampleDetail(detail, { demo = false } = {}) {
     head: ["Campo", "Valor"],
     empty: "—",
     rows: [
+      ["Cobertura", escapeHtml(coverageLine)],
+      ["Região / corpo d'água", escapeHtml([sample.region, sample.water_body].filter(Boolean).join(" · ") || "—")],
+      ["Coletada por", escapeHtml(sample.collected_by || "—")],
+      ["Observações", escapeHtml(sample.field_notes || "—")],
       ["Recebida em", formatDateTime(sample.received_at)],
       ["Profundidade (m)", formatNumber(sample.depth_m)],
       ["Temperatura (°C)", formatNumber(sample.temperature_c)],

@@ -59,14 +59,14 @@ function breakdown(samples) {
     "no_limit",
     "empty",
   ];
-  const chips = order
+  const items = order
     .filter((k) => counts[k])
     .map(
       (k) =>
-        `<li>${badge(stateTone(k), `${verdictLabel(k)} · ${counts[k]}`)}</li>`,
+        `<li class="tally tally-${stateTone(k) || "neutral"}"><span class="tally-dot"></span><strong>${counts[k]}</strong> ${escapeHtml(verdictLabel(k).toLowerCase())}</li>`,
     );
-  if (!chips.length) return "";
-  return `<ul class="chips">${chips.join("")}</ul>`;
+  if (!items.length) return "";
+  return `<ul class="tally-list">${items.join("")}</ul>`;
 }
 
 export function renderSamples({ samples, filters }) {
@@ -87,13 +87,15 @@ export function renderSamples({ samples, filters }) {
     )}
   </div>
   ${filterForm(filters)}
-  ${breakdown(rows)}
   ${table({
+    toolbar: breakdown(rows),
+    rowLinks: rows.map((s) => `/amostras/${encodeURIComponent(s.code)}`),
     head: [
       "Amostra",
       "Ponto de coleta",
       "Coleta",
       "Matriz",
+      "Analista",
       "Status",
       "Situação",
       ...lawHeads(rows),
@@ -105,6 +107,9 @@ export function renderSamples({ samples, filters }) {
       `<span class="cell-wrap">${escapeHtml(s.point_name)}<br><span class="muted">${escapeHtml(s.point_code)}</span></span>`,
       dateTimeCell(s.collected_at),
       `<span class="cell-wrap cell-narrow">${matrixLabel(s.matrix)}</span>`,
+      s.analysts
+        ? `<span class="analyst">${escapeHtml(s.analysts)}</span>`
+        : `<span class="analyst analyst-none">não informado</span>`,
       badge(
         s.status === "reported" ? "info" : s.status === "void" ? "bad" : "neutral",
         sampleStatusLabel(s.status),

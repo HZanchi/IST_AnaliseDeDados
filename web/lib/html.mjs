@@ -28,7 +28,11 @@ export function verdictBadge(verdict, labels, kinds) {
   return badge(kind, label);
 }
 
-export function table({ head, rows, empty = "Sem registros.", sortable = false }) {
+/**
+ * rowLinks: um href por linha (ou null) — a linha inteira vira clicável.
+ * toolbar:  HTML de uma faixa fina grudada no topo da tabela (ex.: contagens).
+ */
+export function table({ head, rows, empty = "Sem registros.", sortable = false, rowLinks = null, toolbar = "" }) {
   const thead = head
     .map((h) =>
       sortable
@@ -40,14 +44,14 @@ export function table({ head, rows, empty = "Sem registros.", sortable = false }
     return `<div class="empty">${escapeHtml(empty)}</div>`;
   }
   const body = rows
-    .map(
-      (row) =>
-        `<tr>${row
-          .map((cell) => `<td>${cell}</td>`)
-          .join("")}</tr>`,
-    )
+    .map((row, i) => {
+      const href = rowLinks && rowLinks[i];
+      const attrsHtml = href ? ` class="row-link" data-href="${escapeHtml(href)}"` : "";
+      return `<tr${attrsHtml}>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>`;
+    })
     .join("");
-  return `<div class="table-wrap"><table${sortable ? ` class="sortable"` : ""}><thead><tr>${thead}</tr></thead><tbody>${body}</tbody></table></div>`;
+  const wrap = `<div class="table-wrap"><table${sortable ? ` class="sortable"` : ""}><thead><tr>${thead}</tr></thead><tbody>${body}</tbody></table></div>`;
+  return toolbar ? `<div class="table-card"><div class="table-toolbar">${toolbar}</div>${wrap}</div>` : wrap;
 }
 
 /** Bolinha "?" que mostra um texto explicativo ao passar o mouse (ou ao focar). */
@@ -242,6 +246,22 @@ const CHART_TIP_SCRIPT = `<script>
 })();
 </script>`;
 
+/* Linha clicável (.row-link): clique em qualquer lugar da linha abre data-href;
+   links e botões dentro dela continuam funcionando normalmente. Ctrl/⌘ abre em nova aba. */
+const ROW_LINK_SCRIPT = `<script>
+(function () {
+  document.querySelectorAll("tr.row-link").forEach(function (tr) {
+    tr.addEventListener("click", function (e) {
+      if (e.target.closest("a, button, input, select, label")) return;
+      if (window.getSelection && String(window.getSelection())) return; // estava selecionando texto
+      var href = tr.getAttribute("data-href");
+      if (e.ctrlKey || e.metaKey) window.open(href, "_blank");
+      else location.href = href;
+    });
+  });
+})();
+</script>`;
+
 const SORT_SCRIPT = `<script>
 (function () {
   function key(cell) {
@@ -324,6 +344,9 @@ export function layout({ title, active = "overview", body, subtitle = "" }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
 <link rel="icon" type="image/png" href="/img/icone_pagina.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -339,6 +362,7 @@ ${body}
 ${body.includes('class="sortable"') ? SORT_SCRIPT : ""}
 ${body.includes('class="filters') ? SELECT_SCRIPT : ""}
 ${body.includes("data-tip=") ? CHART_TIP_SCRIPT : ""}
+${body.includes('class="row-link"') ? ROW_LINK_SCRIPT : ""}
 </body>
 </html>`;
 }

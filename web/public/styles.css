@@ -11,7 +11,7 @@
   --bad: #c0392b;
   --warn: #a36a00;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -58,7 +58,7 @@ a:hover { text-decoration: underline; }
 .topbar nav a.active { color: var(--text); border-bottom: 2px solid var(--accent); }
 
 main {
-  max-width: 1240px;
+  max-width: 1320px;
   margin: 0 auto;
   padding: 28px;
   display: flex;
@@ -1109,3 +1109,49 @@ table.sortable .badge { font-size: 10.5px; padding: 1px 7px; }
 .chart-tip-law { white-space: nowrap; }
 .chart-tip-laws li { grid-template-columns: auto 1fr auto; }
 .chart-tip-limit { text-align: right; }
+
+/* analista na lista de amostras: informação de apoio, em cinza */
+.analyst { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.analyst-none { font-style: italic; opacity: 0.75; }
+
+/* campos e botões herdam a IBM Plex Sans (o navegador usa a fonte do sistema por padrão) */
+button, input, select, textarea { font-family: inherit; }
+/* lista de amostras com a coluna Analista: compacta para caber sem rolagem lateral */
+table.sortable th, table.sortable td { padding: 10px 7px; }
+table.sortable .badge { font-size: 10px; padding: 1px 6px; letter-spacing: 0.02em; }
+table.sortable .cell-wrap { min-width: 130px; max-width: 160px; }
+table.sortable .cell-narrow { min-width: 80px; max-width: 105px; }
+
+/* ---------- tabela com faixa de contagens embutida ---------- */
+.table-card { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); overflow: hidden; }
+.table-card .table-wrap { border: 0; border-radius: 0; }
+.table-toolbar { padding: 9px 14px; border-bottom: 1px solid var(--line); }
+.tally-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 12.5px; color: var(--muted); }
+.tally { display: inline-flex; align-items: center; gap: 6px; }
+.tally strong { color: var(--text); font-weight: 600; }
+.tally-dot { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; }
+.tally-ok .tally-dot { background: var(--ok); }
+.tally-bad .tally-dot { background: var(--bad); }
+.tally-warn .tally-dot { background: var(--warn); }
+
+/* linha inteira clicável */
+tr.row-link { cursor: pointer; }
+tr.row-link:hover { background: rgba(11, 92, 184, 0.06); }
+
+/* ---------- amostra: explicação direta do veredito ---------- */
+.why { margin-top: 10px; }
+.why-title { margin: 0 0 6px; font-weight: 600; }
+.why-title.why-ok { color: var(--ok); }
+.why-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.why-bad { color: var(--bad); }
+.why-law { color: var(--muted); font-size: 12.5px; }
+.demo-note { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
+.demo-note code { font-size: 11.5px; }
+
+/* conformidade por legislação: uma lei por linha */
+.law-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.law-list li { display: grid; grid-template-columns: 170px auto 1fr; align-items: center; gap: 14px; padding: 11px 16px; border-bottom: 1px solid var(--line); }
+.law-list li:last-child { border-bottom: 0; }
+.law-list-name { font-weight: 600; }
+.law-list-detail { color: var(--muted); font-size: 13px; }
+.law-list-detail strong { color: var(--text); font-weight: 600; }

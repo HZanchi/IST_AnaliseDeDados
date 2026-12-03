@@ -84,6 +84,7 @@ function recentSamplesTable(rows) {
     ],
     sortable: true,
     empty: "Nenhuma amostra carregada ainda.",
+    rowLinks: rows.map((s) => `/amostras/${encodeURIComponent(s.code)}`),
     rows: rows.map((s) => [
       `<a href="/amostras/${encodeURIComponent(s.code)}"><code>${escapeHtml(s.code)}</code></a>`,
       `<span class="cell-wrap">${escapeHtml(s.point_name)}</span>`,
@@ -145,6 +146,7 @@ function failuresTable(rows) {
     head: ["Amostra", "Coleta", "Parâmetro", "Medido", "Limite", "Legislação"],
     sortable: true,
     empty: "Nenhuma reprovação no período.",
+    rowLinks: rows.map((r) => `/amostras/${encodeURIComponent(r.sample_code)}`),
     rows: rows.map((r) => [
       `<a href="/amostras/${encodeURIComponent(r.sample_code)}"><code>${escapeHtml(r.sample_code)}</code></a>`,
       formatDateTime(r.collected_at),

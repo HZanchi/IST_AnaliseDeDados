@@ -232,7 +232,12 @@ export async function listSamples({ limit = 200 } = {}) {
     await Promise.all([
       query(
         `SELECT s.id, s.code, s.collected_at, s.matrix, s.status, s.metadata,
-                sp.code AS point_code, sp.name AS point_name, sp.source_type
+                sp.code AS point_code, sp.name AS point_name, sp.source_type,
+                -- quem analisou: o analista fica em cada resultado; junta os distintos
+                (SELECT string_agg(DISTINCT r.analyst, ', ' ORDER BY r.analyst)
+                   FROM results r
+                  WHERE r.sample_id = s.id AND r.analyst IS NOT NULL
+                    AND r.data_status <> 'rejected') AS analysts
            FROM samples s
            JOIN sampling_points sp ON sp.id = s.sampling_point_id
           ORDER BY s.collected_at DESC
