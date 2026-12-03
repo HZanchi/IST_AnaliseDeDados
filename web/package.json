@@ -7,6 +7,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server.mjs",
     "db:local": "node local-db/run.mjs",
+    "icons": "node scripts/gen-elements.mjs",
     "check": "node check.mjs",
     "report:check": "node report-check.mjs",
     "demo:seed": "node seed/demo.mjs",

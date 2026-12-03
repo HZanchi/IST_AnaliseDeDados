@@ -9,6 +9,7 @@ import {
   limitPhrase,
   limitKindLabel,
 } from "../lib/format.mjs";
+import { elementIcon } from "../lib/elements.mjs";
 import { stateBadge, lawBadges } from "./overview.mjs";
 
 function resultCard(result) {
@@ -42,7 +43,7 @@ function resultCard(result) {
   return `<article class="result-card">
     <header>
       <div>
-        <h3>${escapeHtml(result.parameter_name)}</h3>
+        <h3 class="param-title">${elementIcon(result.parameter_code, { size: 30 })}${escapeHtml(result.parameter_name)}</h3>
         <p class="muted"><code>${escapeHtml(result.parameter_code)}</code> · ${escapeHtml(result.parameter_category)}${
           result.replicate > 1 ? ` · repetição ${result.replicate}` : ""
         }</p>

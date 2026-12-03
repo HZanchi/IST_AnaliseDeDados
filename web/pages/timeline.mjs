@@ -7,6 +7,7 @@ import {
   verdictKind,
   limitPhrase,
 } from "../lib/format.mjs";
+import { elementIcon } from "../lib/elements.mjs";
 import { timeChart, SERIES_COLORS } from "../lib/chart.mjs";
 
 function parameterForm(catalog, selected) {
@@ -203,7 +204,7 @@ export function renderTimeline({ timeline, catalog, selectedCode }) {
 </section>
 
 <section>
-  <h3>${escapeHtml(parameter.name)} <span class="muted">· ${escapeHtml(parameter.category)} · ${escapeHtml(parameter.unit || "sem unidade")}</span></h3>
+  <h3 class="param-title">${elementIcon(parameter.code, { size: 34 })}${escapeHtml(parameter.name)} <span class="muted">· ${escapeHtml(parameter.category)} · ${escapeHtml(parameter.unit || "sem unidade")}</span></h3>
   ${
     chart
       ? chart

@@ -12,6 +12,7 @@ import {
   canonicalMissing,
   limitPhrase,
 } from "../lib/format.mjs";
+import { elementIcon } from "../lib/elements.mjs";
 import { matrixCharts, appliesTo } from "./timeline.mjs";
 
 /* ------------------------------------------------------------------ */
@@ -31,9 +32,9 @@ function paramSelect(name, catalog, selected) {
 function compareForm(catalog, codeA, codeB) {
   if (!catalog.length) return "";
   return `<form class="filters cmp-form" method="get" action="/comparativo">
-    <label>Parâmetro A ${paramSelect("param", catalog, codeA)}</label>
-    <a class="cmp-swap" href="/comparativo?param=${encodeURIComponent(codeB)}&amp;param2=${encodeURIComponent(codeA)}" title="Trocar A e B" aria-label="Trocar A e B">⇄</a>
-    <label>Parâmetro B ${paramSelect("param2", catalog, codeB)}</label>
+    <label>Parâmetro ${paramSelect("param", catalog, codeA)}</label>
+    <a class="cmp-swap" href="/comparativo?param=${encodeURIComponent(codeB)}&amp;param2=${encodeURIComponent(codeA)}" title="Inverter os lados" aria-label="Inverter os lados">⇄</a>
+    <label>Comparar com ${paramSelect("param2", catalog, codeB)}</label>
     <button type="submit">Comparar</button>
   </form>`;
 }
@@ -188,9 +189,8 @@ function column(letter, comparative) {
   const charts = matrixCharts({ numeric, limits, verdicts, parameter });
   return `<article class="cmp-col cmp-col-${letter.toLowerCase()}">
     <header class="cmp-head">
-      <span class="cmp-letter">${letter}</span>
       <div>
-        <h3>${escapeHtml(parameter.name)}</h3>
+        <h3 class="param-title">${elementIcon(parameter.code, { size: 30 })}${escapeHtml(parameter.name)}</h3>
         <span class="muted small">${escapeHtml(parameter.category)} · ${escapeHtml(parameter.unit || "sem unidade")}</span>
       </div>
       <a class="cmp-link small" href="/resultados?param=${encodeURIComponent(parameter.code)}">série completa →</a>
@@ -241,8 +241,8 @@ function pairedTable(a, b) {
       "Amostra",
       "Coleta",
       "Ponto",
-      `<span class="cmp-letter cmp-letter-sm">A</span> ${escapeHtml(a.parameter.name)}`,
-      `<span class="cmp-letter cmp-letter-sm cmp-letter-b">B</span> ${escapeHtml(b.parameter.name)}`,
+      escapeHtml(a.parameter.name),
+      escapeHtml(b.parameter.name),
     ],
     rows,
     sortable: true,

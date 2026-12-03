@@ -16,6 +16,7 @@ import {
   matrixLabel,
   sampleStatusLabel,
 } from "../lib/format.mjs";
+import { elementIcon } from "../lib/elements.mjs";
 
 function stateTone(state) {
   if (state === "compliant") return "ok";
@@ -130,7 +131,7 @@ function failureBars(rows) {
       const laws = [...g.laws].sort().join(" · ");
       return `<li>
         <a class="fail-row" href="/resultados?param=${encodeURIComponent(g.code)}" title="Ver ${escapeHtml(g.name)} no tempo">
-          <span class="fail-name">${escapeHtml(g.name)}</span>
+          <span class="fail-name">${elementIcon(g.code, { size: 22 })}${escapeHtml(g.name)}</span>
           <span class="fail-track"><span class="fail-fill" style="width:${pct}%"></span></span>
           <span class="fail-count"><strong>${g.n}</strong> reprovaç${g.n === 1 ? "ão" : "ões"} · ${g.samples.size} amostra${g.samples.size === 1 ? "" : "s"}</span>
           <span class="fail-laws" title="${escapeHtml(laws)}">${escapeHtml(laws)}</span>

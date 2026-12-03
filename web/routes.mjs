@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import {
@@ -28,6 +28,14 @@ import { adminRoutes } from "./routes/admin.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const stylesCss = readFileSync(join(here, "public", "styles.css"), "utf8");
+// ícones dos elementos (gerados por `npm run icons`): só arquivos <Sigla>.svg
+const ELEMENT_DIR = join(here, "public", "img", "elementos");
+const ELEMENT_ICONS = new Map(
+  (existsSync(ELEMENT_DIR) ? readdirSync(ELEMENT_DIR) : [])
+    .filter((f) => /^[A-Z][a-z]?\.svg$/.test(f))
+    .map((f) => [f, readFileSync(join(ELEMENT_DIR, f))]),
+);
+
 const IMAGES = new Map(
   ["icone_pagina.png", "unisenai_logo.png"].map((name) => [
     name,
@@ -113,6 +121,19 @@ export const routes = [
       headers: { "content-type": "text/css; charset=utf-8" },
       body: stylesCss,
     }),
+  },
+  {
+    method: "GET",
+    path: "/img/elementos/:file",
+    handler: ({ params }) => {
+      const svg = ELEMENT_ICONS.get(params.file);
+      if (!svg) return notFound("GET", `/img/elementos/${params.file}`);
+      return {
+        status: 200,
+        headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=86400" },
+        body: svg,
+      };
+    },
   },
   {
     method: "GET",
