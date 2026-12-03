@@ -28,11 +28,11 @@ import { adminRoutes } from "./routes/admin.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const stylesCss = readFileSync(join(here, "public", "styles.css"), "utf8");
-// ícones dos elementos (gerados por `npm run icons`): só arquivos <Sigla>.svg
+// ícones de elementos e íons (gerados por `npm run icons`): só nomes simples .svg
 const ELEMENT_DIR = join(here, "public", "img", "elementos");
 const ELEMENT_ICONS = new Map(
   (existsSync(ELEMENT_DIR) ? readdirSync(ELEMENT_DIR) : [])
-    .filter((f) => /^[A-Z][a-z]?\.svg$/.test(f))
+    .filter((f) => /^[A-Za-z0-9_]+\.svg$/.test(f))
     .map((f) => [f, readFileSync(join(ELEMENT_DIR, f))]),
 );
 
