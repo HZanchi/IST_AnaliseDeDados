@@ -1,4 +1,4 @@
-import { escapeHtml, badge, table, layout } from "../lib/html.mjs";
+import { escapeHtml, badge, table, layout, parameterOptions } from "../lib/html.mjs";
 import {
   formatDateTime,
   formatNumber,
@@ -20,13 +20,9 @@ import { matrixCharts, appliesTo } from "./timeline.mjs";
 /* ------------------------------------------------------------------ */
 
 function paramSelect(name, catalog, selected) {
-  const options = catalog
-    .map(
-      (p) =>
-        `<option value="${escapeHtml(p.code)}" ${p.code === selected ? "selected" : ""}>${escapeHtml(p.name)}${p.result_count ? ` — ${p.result_count} resultado(s)` : ""}</option>`,
-    )
-    .join("");
-  return `<select name="${name}">${options}</select>`;
+  const label = (p) =>
+    `${escapeHtml(p.name)}${Number(p.result_count) ? ` — ${p.result_count} resultado(s)` : ""}`;
+  return `<select name="${name}">${parameterOptions(catalog, selected, label)}</select>`;
 }
 
 function compareForm(catalog, codeA, codeB) {
@@ -144,6 +140,25 @@ function limitGauges({ limits, results, parameter }) {
   return `<ul class="gauges">${rows.join("")}</ul>`;
 }
 
+/** Parâmetro sem nenhuma medição: um aviso só, com os limites em lista compacta. */
+function notMeasured({ parameter, limits }) {
+  const lawList = limits.length
+    ? `<ul class="nm-limits">${limits
+        .map(
+          (ll) =>
+            `<li><span class="nm-law">${escapeHtml(ll.law_short_name)}</span><span class="nm-scope">${escapeHtml(
+              ll.applies_to_matrix === "any" ? "todas as matrizes" : matrixLabel(ll.applies_to_matrix),
+            )}</span><strong>${escapeHtml(limitPhrase(ll))}</strong></li>`,
+        )
+        .join("")}</ul>`
+    : `<p class="muted small">Nenhuma legislação carregada tem limite para este parâmetro.</p>`;
+  return `<div class="not-measured">
+    <p class="nm-title">${escapeHtml(parameter.name)} ainda não foi medido em nenhuma amostra.</p>
+    <p class="muted small">Assim que houver resultados, aparecem aqui o pior valor contra cada limite e o gráfico no tempo. Limites cadastrados:</p>
+    ${lawList}
+  </div>`;
+}
+
 function technicalDetails({ parameter, limits }) {
   const meta = table({
     head: ["Campo", "Valor"],
@@ -195,11 +210,15 @@ function column(letter, comparative) {
       </div>
       <a class="cmp-link small" href="/resultados?param=${encodeURIComponent(parameter.code)}">série completa →</a>
     </header>
-    ${summaryStats(comparative)}
+    ${
+      results.length
+        ? `${summaryStats(comparative)}
     <h4 class="cmp-sub">Limite × pior valor medido</h4>
     ${limitGauges(comparative)}
     <h4 class="cmp-sub">No tempo</h4>
-    ${charts || `<div class="empty">Sem valores numéricos para traçar.</div>`}
+    ${charts || `<div class="empty">Os resultados deste parâmetro não são numéricos — não há o que traçar.</div>`}`
+        : notMeasured(comparative)
+    }
     ${technicalDetails(comparative)}
   </article>`;
 }

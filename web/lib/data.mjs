@@ -453,7 +453,9 @@ export async function getTimeline(code) {
     ),
     query(
       `SELECT ll.limit_kind, ll.limit_value, ll.limit_lower, ll.limit_upper,
-              ll.unit, ll.applies_to_matrix, ll.limit_tier,
+              ll.unit, ll.applies_to_matrix, ll.limit_tier, ll.limit_text,
+              ll.published_value, ll.published_lower, ll.published_upper,
+              ll.published_unit, ll.conversion_status,
               l.short_name AS law_short_name, l.code AS law_code
          FROM legislation_limits ll
          JOIN legislations l ON l.id = ll.legislation_id

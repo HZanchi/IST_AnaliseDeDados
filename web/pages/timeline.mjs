@@ -1,4 +1,4 @@
-import { escapeHtml, badge, table, layout, notice } from "../lib/html.mjs";
+import { escapeHtml, badge, table, layout, notice, parameterOptions } from "../lib/html.mjs";
 import {
   formatDateTime,
   formatNumber,
@@ -11,12 +11,12 @@ import { elementIcon } from "../lib/elements.mjs";
 import { timeChart, SERIES_COLORS } from "../lib/chart.mjs";
 
 function parameterForm(catalog, selected) {
-  const options = catalog
-    .map(
-      (p) =>
-        `<option value="${escapeHtml(p.code)}" ${p.code === selected ? "selected" : ""}>${escapeHtml(p.name)} (${escapeHtml(p.unit || "s/un")})${p.result_count ? ` — ${p.result_count} resultado(s)` : ""}</option>`,
-    )
-    .join("");
+  const options = parameterOptions(
+    catalog,
+    selected,
+    (p) =>
+      `${escapeHtml(p.name)} (${escapeHtml(p.unit || "s/un")})${p.result_count ? ` — ${p.result_count} resultado(s)` : ""}`,
+  );
   if (!catalog.length) return "";
   return `<form class="filters" method="get" action="/resultados">
     <label>Parâmetro
@@ -28,13 +28,16 @@ function parameterForm(catalog, selected) {
 
 function thresholdsFromLimits(limits) {
   const out = [];
-  const add = (kind, value, ll) =>
+  const add = (kind, value, ll) => {
+    // limite com conversão pendente (valor canônico nulo) não vira linha no gráfico
+    if (value === null || value === undefined || value === "") return;
     out.push({
       y: Number(value),
       kind,
       head: `${kind === "max" ? "máx" : "mín"} ${formatNumber(value)} ${ll.unit || ""}`.trim(),
       law: ll.law_short_name,
     });
+  };
   for (const ll of limits) {
     if (ll.limit_kind === "max") add("max", ll.limit_value, ll);
     else if (ll.limit_kind === "min") add("min", ll.limit_value, ll);

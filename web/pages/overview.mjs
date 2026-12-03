@@ -174,19 +174,38 @@ function stateBreakdown(samples) {
     "no_limit",
     "empty",
   ];
-  const items = order
-    .filter((k) => counts[k])
-    .map((k) => ({
-      value: counts[k],
-      label: verdictLabel(k),
-      tone: stateTone(k),
-    }));
-  if (!items.length) {
+  const keys = order.filter((k) => counts[k]);
+  if (!keys.length) {
     return `<div class="empty">Nenhuma amostra para resumir — carregue dados (reais ou de demonstração) para ver a conformidade.</div>`;
   }
-  return `<div class="compliance-row">
+  const total = keys.reduce((acc, k) => acc + counts[k], 0);
+  const bad = counts.non_compliant || 0;
+  const ok = counts.compliant || 0;
+  const headline = `<strong>${ok} de ${total}</strong> amostra${total === 1 ? "" : "s"} conforme${ok === 1 ? "" : "s"}${
+    bad ? ` · <span class="cc-bad">${bad} reprovaram</span> em pelo menos uma lei` : ""
+  }`;
+  // uma linha por situação: cor, nome, barra proporcional, quantidade e %;
+  // a linha leva para a lista de amostras já filtrada
+  const legend = keys
+    .map((k) => {
+      const pct = Math.round((counts[k] / total) * 100);
+      return `<li>
+        <a class="cc-row" href="/amostras?estado=${k}" title="Ver as amostras: ${escapeHtml(verdictLabel(k).toLowerCase())}">
+          <span class="cc-dot" style="background:${DONUT_COLORS[k] || "#9ca3af"}"></span>
+          <span class="cc-label">${escapeHtml(verdictLabel(k))}</span>
+          <span class="cc-track"><span class="cc-fill" style="width:${pct}%;background:${DONUT_COLORS[k] || "#9ca3af"}"></span></span>
+          <strong class="cc-count">${counts[k]}</strong>
+          <span class="cc-pct">${pct}%</span>
+        </a>
+      </li>`;
+    })
+    .join("");
+  return `<div class="compliance-card">
     ${complianceDonut(counts)}
-    <div class="stats stats-lg">${items.map(stat).join("")}</div>
+    <div class="cc-body">
+      <p class="cc-headline">${headline}</p>
+      <ul class="cc-legend">${legend}</ul>
+    </div>
   </div>`;
 }
 
@@ -342,13 +361,12 @@ ${demoLine}
 
 <section>
   <div class="section-head">
-    <h2>Conformidade por amostra</h2>
+    <div class="title-help"><h2>Conformidade por amostra</h2>${rollupHelp}</div>
     ${periodBar(periodSamples, period)}
   </div>
   ${period.days && !periodSamples.length
     ? `<div class="empty">Nenhuma amostra coletada ${period.days === 1 ? "nas últimas 24 horas" : `nos últimos ${period.days} dias`}. <a href="/?periodo=tudo">Ver todo o período →</a></div>`
     : stateBreakdown(periodSamples)}
-  ${rollupHelp}
 </section>
 
 <section>

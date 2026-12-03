@@ -1165,3 +1165,63 @@ tr.row-link:hover { background: rgba(11, 92, 184, 0.06); }
 }
 .param-title { display: flex; align-items: center; gap: 0; }
 .fail-name { display: inline-flex; align-items: center; }
+
+/* dropdown com grupos (<optgroup>) */
+.cselect-list li.cselect-group {
+  cursor: default; pointer-events: none; padding: 10px 12px 4px; margin-top: 2px;
+  font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--muted); background: none;
+}
+.cselect-list li.cselect-group:first-child { margin-top: 0; }
+
+/* comparativo: parâmetro que ainda não foi medido */
+.not-measured { border: 1px dashed var(--line); border-radius: 10px; padding: 14px 16px; background: var(--panel-2); }
+.nm-title { margin: 0 0 4px; font-weight: 600; }
+.nm-limits { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.nm-limits li { display: grid; grid-template-columns: 130px 1fr auto; gap: 10px; align-items: baseline; font-size: 13px; }
+.nm-law { font-weight: 600; }
+.nm-scope { color: var(--muted); font-size: 12px; }
+
+/* cartão de hover: cada lei em duas linhas (nome + selo; limite embaixo) para nada vazar da caixa */
+.chart-tip-laws li {
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "law badge" "limit limit";
+  gap: 1px 10px;
+}
+.chart-tip-law { grid-area: law; }
+.chart-tip-laws .badge { grid-area: badge; justify-self: end; }
+.chart-tip-limit { grid-area: limit; text-align: left; white-space: normal; font-size: 11.5px; }
+.chart-tip-laws { gap: 7px; }
+
+/* ---------- conformidade por amostra: um card só (rosca + legenda) ---------- */
+.title-help { display: flex; align-items: center; gap: 8px; }
+.title-help h2 { margin: 0; }
+.compliance-card {
+  display: grid; grid-template-columns: 170px 1fr; gap: 28px; align-items: center;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 26px;
+}
+.compliance-card .donut { background: none; border: 0; padding: 0; }
+.compliance-card .donut svg { width: 160px; height: 160px; }
+.cc-headline { margin: 0 0 12px; font-size: 15px; color: var(--muted); }
+.cc-headline strong { color: var(--text); }
+.cc-bad { color: var(--bad); font-weight: 600; }
+.cc-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.cc-row {
+  display: grid; grid-template-columns: 12px 150px 1fr 36px 44px; align-items: center; gap: 12px;
+  padding: 7px 10px; margin: 0 -10px; border-radius: 8px; color: var(--text); text-decoration: none;
+  transition: background 0.15s ease;
+}
+.cc-row:hover { background: var(--panel-2); text-decoration: none; }
+.cc-dot { width: 10px; height: 10px; border-radius: 50%; }
+.cc-label { font-size: 14px; }
+.cc-track { height: 8px; border-radius: 4px; background: var(--panel-2); overflow: hidden; }
+.cc-row:hover .cc-track { background: #e4e9f0; }
+.cc-fill { display: block; height: 100%; border-radius: 4px; }
+.cc-count { font-size: 18px; text-align: right; }
+.cc-pct { font-size: 12.5px; color: var(--muted); text-align: right; }
+@media (max-width: 720px) {
+  .compliance-card { grid-template-columns: 1fr; justify-items: center; }
+  .cc-body { width: 100%; }
+  .cc-row { grid-template-columns: 12px 1fr 30px 40px; }
+  .cc-track { display: none; }
+}

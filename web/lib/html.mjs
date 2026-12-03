@@ -11,6 +11,20 @@ export function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (ch) => ESCAPES[ch]);
 }
 
+/**
+ * <option>s de parâmetros em dois grupos: primeiro os que têm resultados
+ * medidos, depois os que só têm limite cadastrado (nada para traçar ainda).
+ */
+export function parameterOptions(catalog, selected, label = (p) => escapeHtml(p.name)) {
+  const opt = (p) =>
+    `<option value="${escapeHtml(p.code)}" ${p.code === selected ? "selected" : ""}>${label(p)}</option>`;
+  const withData = catalog.filter((p) => Number(p.result_count) > 0);
+  const without = catalog.filter((p) => !(Number(p.result_count) > 0));
+  if (!withData.length || !without.length) return catalog.map(opt).join("");
+  return `<optgroup label="Com resultados (${withData.length})">${withData.map(opt).join("")}</optgroup>` +
+    `<optgroup label="Sem resultados — só limites (${without.length})">${without.map(opt).join("")}</optgroup>`;
+}
+
 export function attrs(map) {
   return Object.entries(map)
     .filter(([, v]) => v !== null && v !== undefined && v !== false)
@@ -106,7 +120,19 @@ const SELECT_SCRIPT = `<script>
     sel.tabIndex = -1;
     sel.setAttribute("aria-hidden", "true");
 
+    var lastGroup = null;
     var items = Array.prototype.map.call(sel.options, function (o, i) {
+      // <optgroup>: um título não clicável antes do primeiro item do grupo
+      var g = o.parentNode.tagName === "OPTGROUP" ? o.parentNode : null;
+      if (g && g !== lastGroup) {
+        var head = document.createElement("li");
+        head.className = "cselect-group";
+        head.setAttribute("role", "presentation");
+        head.textContent = g.label;
+        head.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); });
+        list.appendChild(head);
+      }
+      lastGroup = g;
       var li = document.createElement("li");
       li.setAttribute("role", "option");
       li.textContent = o.textContent;
