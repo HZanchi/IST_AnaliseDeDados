@@ -1,6 +1,9 @@
 const WIDTH = 760;
-const HEIGHT = 300;
-const PAD = { top: 18, right: 20, bottom: 42, left: 72 };
+const HEIGHT = 280;
+const PAD = { top: 18, right: 20, bottom: 40, left: 64 };
+
+/** Cores das séries (ponto de coleta). Vermelho fica reservado para "fora do limite". */
+export const SERIES_COLORS = ["#0b5cb8", "#7c3aed", "#0f766e", "#b45309", "#be185d", "#475569"];
 
 function niceStep(raw) {
   if (raw <= 0) return 1;
@@ -41,91 +44,119 @@ function esc(value) {
     .replace(/"/g, "&quot;");
 }
 
+const toMs = (t) => (t instanceof Date ? t.getTime() : new Date(t).getTime());
+
 /**
- * Server-rendered SVG time series: measured values over time with the
- * legislation limits drawn as reference lines. No JS, no dependencies.
+ * Série temporal em SVG, renderizada no servidor.
  *
- * points:     [{ t: ISO|Date|ms, y: number, label: string }]
- * thresholds: [{ y: number, label: string, kind: "max"|"min"|"range" }]
+ * series:     [{ name, color, points: [{ t, y, label, bad }] }]  — uma linha por série
+ *             (ex.: um ponto de coleta); pontos com bad=true ficam vermelhos.
+ * thresholds: [{ y, kind: "max"|"min", label }] — só os limites que valem para estas séries.
+ * tRange:     [min, max] opcional, para alinhar o eixo do tempo entre vários gráficos.
  */
-export function timeChart({ points, thresholds = [], yUnit = "" }) {
-  if (!points || !points.length) return "";
-
-  const data = points
-    .map((p) => ({
-      t: p.t instanceof Date ? p.t.getTime() : new Date(p.t).getTime(),
-      y: Number(p.y),
-      label: p.label || "",
+export function timeChart({ series = [], thresholds = [], yUnit = "", tRange = null }) {
+  const lines = series
+    .map((s) => ({
+      ...s,
+      data: s.points
+        .map((p) => ({ t: toMs(p.t), y: Number(p.y), label: p.label || "", bad: !!p.bad }))
+        .filter((p) => !Number.isNaN(p.t) && !Number.isNaN(p.y))
+        .sort((a, b) => a.t - b.t),
     }))
-    .filter((p) => !Number.isNaN(p.t) && !Number.isNaN(p.y))
-    .sort((a, b) => a.t - b.t);
-
-  if (!data.length) return "";
+    .filter((s) => s.data.length);
+  if (!lines.length) return "";
+  const all = lines.flatMap((s) => s.data);
 
   const innerW = WIDTH - PAD.left - PAD.right;
   const innerH = HEIGHT - PAD.top - PAD.bottom;
 
-  let tMin = Math.min(...data.map((d) => d.t));
-  let tMax = Math.max(...data.map((d) => d.t));
-  if (tMin === tMax) {
-    tMin -= 12 * 3600 * 1000;
-    tMax += 12 * 3600 * 1000;
-  }
+  let tMin = tRange ? toMs(tRange[0]) : Math.min(...all.map((d) => d.t));
+  let tMax = tRange ? toMs(tRange[1]) : Math.max(...all.map((d) => d.t));
+  const tPad = Math.max((tMax - tMin) * 0.03, 12 * 3600 * 1000);
+  tMin -= tPad;
+  tMax += tPad;
 
-  const visibleThresholds = thresholds.filter(
-    (th) => th && th.y !== null && th.y !== undefined && !Number.isNaN(Number(th.y)),
-  );
-  const yValues = [...data.map((d) => d.y), ...visibleThresholds.map((th) => Number(th.y))];
+  // limites iguais (mesmo valor e tipo) viram uma linha só, com as leis juntas no rótulo
+  const merged = new Map();
+  for (const th of thresholds) {
+    if (!th || th.y === null || th.y === undefined || Number.isNaN(Number(th.y))) continue;
+    const key = `${th.kind}|${Number(th.y)}`;
+    if (!merged.has(key)) merged.set(key, { y: Number(th.y), kind: th.kind, head: th.head, laws: [] });
+    merged.get(key).laws.push(th.law);
+  }
+  const limits = [...merged.values()];
+
+  const yValues = [...all.map((d) => d.y), ...limits.map((th) => th.y)];
   let yMin = Math.min(...yValues);
   let yMax = Math.max(...yValues);
   if (yMin === yMax) {
     yMin -= Math.abs(yMin) * 0.1 + 1;
     yMax += Math.abs(yMax) * 0.1 + 1;
   }
-  const yPad = (yMax - yMin) * 0.08;
-  yMin -= yPad;
+  const yPad = (yMax - yMin) * 0.1;
   yMax += yPad;
-  if (yMin > 0 && yMin - yPad < 0 && yMin / (yMax - yMin) < 0.25) yMin = 0;
+  yMin = yMin >= 0 && yMin - yPad <= (yMax - yMin) * 0.3 ? 0 : yMin - yPad;
 
   const x = (t) => PAD.left + ((t - tMin) / (tMax - tMin)) * innerW;
   const y = (v) => PAD.top + innerH - ((v - yMin) / (yMax - yMin)) * innerH;
+  const right = WIDTH - PAD.right;
 
   const yTicks = tickValues(yMin, yMax, 5);
-  const xTicks = Array.from({ length: 5 }, (_, i) => tMin + ((tMax - tMin) * i) / 4);
-
   const grid = yTicks
     .map(
       (v) =>
-        `<line class="chart-grid" x1="${PAD.left}" y1="${y(v).toFixed(1)}" x2="${WIDTH - PAD.right}" y2="${y(v).toFixed(1)}"/>` +
+        `<line class="chart-grid" x1="${PAD.left}" y1="${y(v).toFixed(1)}" x2="${right}" y2="${y(v).toFixed(1)}"/>` +
         `<text class="chart-tick" x="${PAD.left - 8}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${esc(fmtAxis(v))}</text>`,
     )
     .join("");
 
+  const xTicks = Array.from({ length: 6 }, (_, i) => tMin + tPad + ((tMax - tMin - 2 * tPad) * i) / 5);
   const xAxis = xTicks
     .map((t) => {
-      const d = new Date(t);
+      const d = new Date(t - 3 * 3600 * 1000);
       const label = `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
       return `<text class="chart-tick" x="${x(t).toFixed(1)}" y="${HEIGHT - PAD.bottom + 20}" text-anchor="middle">${label}</text>`;
     })
     .join("");
 
-  const thresholdSvg = visibleThresholds
+  // faixa proibida levemente sombreada (acima do máximo / abaixo do mínimo)
+  const zones = limits
+    .map((th) => {
+      const yy = Math.min(Math.max(y(th.y), PAD.top), PAD.top + innerH);
+      return th.kind === "min"
+        ? `<rect class="chart-zone" x="${PAD.left}" y="${yy.toFixed(1)}" width="${innerW}" height="${(PAD.top + innerH - yy).toFixed(1)}"/>`
+        : `<rect class="chart-zone" x="${PAD.left}" y="${PAD.top}" width="${innerW}" height="${(yy - PAD.top).toFixed(1)}"/>`;
+    })
+    .join("");
+
+  const limitSvg = limits
     .map((th, i) => {
-      const yy = y(Number(th.y));
+      const yy = y(th.y);
       const color = th.kind === "min" ? "#2f6fb0" : "#c0392b";
-      const labelY = yy - 6 - (i % 2) * 13;
+      const label = `${th.head} · ${th.laws.join(", ")}`;
+      const below = yy - PAD.top < 18;
+      const ly = below ? yy + 14 : yy - 6 - (i % 2) * 13;
       return (
-        `<line class="chart-limit" x1="${PAD.left}" y1="${yy.toFixed(1)}" x2="${WIDTH - PAD.right}" y2="${yy.toFixed(1)}" stroke="${color}"/>` +
-        `<text class="chart-limit-label" x="${WIDTH - PAD.right}" y="${Math.max(PAD.top + 10, labelY).toFixed(1)}" text-anchor="end" fill="${color}">${esc(th.label)}</text>`
+        `<line class="chart-limit" x1="${PAD.left}" y1="${yy.toFixed(1)}" x2="${right}" y2="${yy.toFixed(1)}" stroke="${color}"/>` +
+        `<text class="chart-limit-label" x="${PAD.left + 6}" y="${ly.toFixed(1)}" text-anchor="start" fill="${color}">${esc(label)}</text>`
       );
     })
     .join("");
 
-  const linePoints = data.map((d) => `${x(d.t).toFixed(1)},${y(d.y).toFixed(1)}`).join(" ");
-  const dots = data
+  const paths = lines
     .map(
-      (d) =>
-        `<circle class="chart-dot" cx="${x(d.t).toFixed(1)}" cy="${y(d.y).toFixed(1)}" r="4"><title>${esc(d.label)}</title></circle>`,
+      (s) =>
+        `<polyline class="chart-line" style="stroke:${s.color}" points="${s.data
+          .map((d) => `${x(d.t).toFixed(1)},${y(d.y).toFixed(1)}`)
+          .join(" ")}"/>`,
+    )
+    .join("");
+  const dots = lines
+    .flatMap((s) =>
+      s.data.map(
+        (d) =>
+          `<circle class="chart-dot${d.bad ? " chart-dot-bad" : ""}" cx="${x(d.t).toFixed(1)}" cy="${y(d.y).toFixed(1)}" r="${d.bad ? 5.5 : 4.5}" style="fill:${d.bad ? "#c0392b" : s.color}"><title>${esc(d.label)}</title></circle>`,
+      ),
     )
     .join("");
 
@@ -134,9 +165,9 @@ export function timeChart({ points, thresholds = [], yUnit = "" }) {
     : "";
 
   return `<svg class="chart" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="Série temporal de resultados">
-  ${grid}${xAxis}${unitLabel}
-  ${thresholdSvg}
-  <polyline class="chart-line" points="${linePoints}"/>
+  ${zones}${grid}${xAxis}${unitLabel}
+  ${limitSvg}
+  ${paths}
   ${dots}
 </svg>`;
 }

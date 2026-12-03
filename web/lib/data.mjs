@@ -576,6 +576,33 @@ export async function getLimits({ lawCode = null, parameterCode = null } = {}) {
   };
 }
 
+/**
+ * Todos os vereditos vigentes NÃO CONFORMES, com o contexto para explicá-los
+ * (amostra, parâmetro, valor medido, limite, lei). A visão geral agrupa por
+ * parâmetro ("O que está reprovando") e lista os mais recentes.
+ */
+export async function getFailingVerdicts() {
+  const { rows } = await query(`
+    SELECT cv.id, cv.reason,
+           s.code AS sample_code, s.collected_at,
+           tp.code AS parameter_code, tp.name AS parameter_name,
+           r.value_numeric, r.value_text, r.unit AS result_unit,
+           ll.limit_kind, ll.limit_value, ll.limit_lower, ll.limit_upper,
+           ll.limit_text, ll.unit AS limit_unit,
+           l.code AS legislation_code, l.short_name AS legislation_short_name
+      FROM v_compliance_verdicts cv
+      JOIN results r ON r.id = cv.result_id
+      JOIN samples s ON s.id = r.sample_id
+      JOIN test_parameters tp ON tp.id = r.parameter_id
+      JOIN legislation_limits ll ON ll.id = cv.legislation_limit_id
+      JOIN legislations l ON l.id = cv.legislation_id
+     WHERE cv.verdict = 'non_compliant'
+       AND r.data_status <> 'rejected'
+     ORDER BY s.collected_at DESC, tp.name, l.short_name
+  `);
+  return rows;
+}
+
 /** KPI roll-up for the landing page. */
 export async function getDashboardKpis() {
   const [counts, verdictTotals, sampleStates, coverage] = await Promise.all([

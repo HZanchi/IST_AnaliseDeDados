@@ -58,7 +58,7 @@ a:hover { text-decoration: underline; }
 .topbar nav a.active { color: var(--text); border-bottom: 2px solid var(--accent); }
 
 main {
-  max-width: 1080px;
+  max-width: 1240px;
   margin: 0 auto;
   padding: 28px;
   display: flex;
@@ -904,3 +904,117 @@ th[aria-sort="descending"] .sort-ind::after { content: "↓"; opacity: 1; color:
   .cselect-list, .cselect-btn::after, .help-pop { transition: none; }
 }
 .badge-info { color: var(--accent); background: rgba(11, 92, 184, 0.08); border-color: rgba(11, 92, 184, 0.3); }
+
+/* ---------- "O que está reprovando": barras por parâmetro ---------- */
+.section-lead { margin: -4px 0 14px; }
+.fail-bars {
+  list-style: none;
+  margin: 0;
+  padding: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.fail-row {
+  display: grid;
+  grid-template-columns: minmax(130px, 1fr) minmax(140px, 2fr) minmax(170px, 1fr) minmax(180px, 1.3fr);
+  align-items: center;
+  gap: 14px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--text);
+  transition: background 0.15s ease;
+}
+.fail-row:hover { background: rgba(192, 57, 43, 0.05); text-decoration: none; }
+.fail-name { font-weight: 600; }
+.fail-track {
+  height: 10px;
+  background: var(--panel-2);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.fail-fill {
+  display: block;
+  height: 100%;
+  background: #c0392b;
+  border-radius: 999px;
+}
+.fail-count { font-size: 13px; color: var(--muted); }
+.fail-count strong { color: #a12a1e; font-size: 15px; }
+.fail-name, .fail-count, .fail-laws { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fail-laws { font-size: 12px; color: var(--muted); text-align: right; }
+.fail-value { color: #a12a1e; }
+@media (max-width: 720px) {
+  .fail-row { grid-template-columns: 1fr 1fr; height: auto; padding: 10px 12px; }
+  .fail-track { grid-column: 1 / -1; grid-row: 2; }
+  .fail-laws { text-align: left; }
+}
+
+/* ---------- colunas por legislação + células que quebram linha ---------- */
+.law-none { display: inline-block; width: 100%; }
+.cell-wrap { display: block; white-space: normal; min-width: 150px; max-width: 190px; }
+.cell-narrow { min-width: 90px; max-width: 120px; }
+/* tabelas de amostras mais compactas */
+table.sortable th, table.sortable td { padding: 10px 9px; }
+table.sortable th:first-child, table.sortable td:first-child { padding-left: 14px; }
+.law-head { display: inline-block; white-space: normal; max-width: 84px; line-height: 1.3; }
+table.sortable .badge { font-size: 10.5px; padding: 1px 7px; }
+/* filtros: dropdown, Filtrar e Limpar com a mesma altura e alinhados */
+.filters .cselect-btn,
+.filters button[type="submit"],
+.filters .button-link {
+  height: 38px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.filters .cselect-btn { justify-content: space-between; display: flex; }
+.filters button[type="submit"], .filters .button-link { padding-top: 0; padding-bottom: 0; }
+
+/* ---------- rosca de conformidade + cards ---------- */
+.compliance-row {
+  display: grid;
+  grid-template-columns: 190px 1fr;
+  gap: 18px;
+  align-items: stretch;
+}
+.donut {
+  margin: 0;
+  display: grid;
+  place-items: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px;
+}
+.donut svg { width: 150px; height: 150px; display: block; }
+.donut-track { fill: none; stroke: var(--panel-2); stroke-width: 16; }
+.donut-arc { fill: none; stroke-width: 16; transition: stroke-width 0.15s ease; }
+.donut-arc:hover { stroke-width: 19; }
+.donut-pct { font-size: 26px; font-weight: 700; text-anchor: middle; fill: var(--text); }
+.donut-label { font-size: 11px; text-anchor: middle; fill: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+@media (max-width: 720px) {
+  .compliance-row { grid-template-columns: 1fr; }
+}
+
+.compliance-row .stat { display: flex; flex-direction: column; justify-content: center; }
+
+/* ---------- resultados no tempo: um gráfico por matriz ---------- */
+.chart-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px 6px; margin-bottom: 16px; }
+.chart-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; }
+.chart-panel-head h4 { margin: 0; font-size: 15px; }
+.chart-panel .chart-wrap { border: 0; padding: 0; background: none; margin: 4px 0 0; }
+.chart-panel-note { margin: 2px 0 8px; }
+.chart-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; padding: 0; font-size: 12.5px; color: var(--muted); }
+.chart-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.legend-line { width: 18px; height: 3px; border-radius: 2px; display: inline-block; }
+.legend-dot { width: 10px; height: 10px; border-radius: 50%; background: #c0392b; display: inline-block; }
+.chart-line { stroke-width: 2.2; }
+.chart-zone { fill: #c0392b; opacity: 0.05; }
+.chart-dot { stroke: #fff; stroke-width: 2; }
+.text-bad { color: var(--bad); }

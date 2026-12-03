@@ -28,18 +28,48 @@ function stateBadge(state) {
   return badge(stateTone(state), verdictLabel(state));
 }
 
+/** Selos por legislação numa célula só (usado onde não há espaço para colunas). */
 function lawBadges(perLaw) {
-  if (!perLaw.length) return `<span class="muted">—</span>`;
-  return perLaw
-    .map((row) => {
-      const title = Number(row.verdict_count)
-        ? `${row.legislation_short_name}: ${verdictLabel(row.sample_verdict)} (${Number(row.non_compliant_count)} não conformes de ${Number(row.verdict_count)})`
-        : `${row.legislation_short_name}: ${verdictLabel(row.sample_verdict)}`;
-      return `<span class="law-chip" title="${escapeHtml(title)}">
-          ${escapeHtml(row.legislation_code)} ${badge(stateTone(row.sample_verdict), verdictLabel(row.sample_verdict))}
-        </span>`;
-    })
+  const judged = (perLaw || []).filter((row) => row.sample_verdict !== "no_limit");
+  if (!judged.length) return `<span class="muted">—</span>`;
+  return judged
+    .map(
+      (row) => `<span class="law-chip" title="${escapeHtml(lawTitle(row))}">
+          ${escapeHtml(row.legislation_short_name || row.legislation_code)} ${badge(stateTone(row.sample_verdict), verdictLabel(row.sample_verdict))}
+        </span>`,
+    )
     .join(" ");
+}
+
+function lawTitle(row) {
+  return Number(row.verdict_count)
+    ? `${row.legislation_short_name}: ${verdictLabel(row.sample_verdict)} (${Number(row.non_compliant_count)} não conformes de ${Number(row.verdict_count)})`
+    : `${row.legislation_short_name}: ${verdictLabel(row.sample_verdict)}`;
+}
+
+/**
+ * Uma coluna por legislação, na mesma ordem (por código) em todas as linhas,
+ * para os selos ficarem alinhados. Lei sem limite aplicável à amostra = célula
+ * vazia; o detalhe da amostra continua mostrando todas.
+ */
+function lawHeads(samples) {
+  const first = samples.find((s) => s.perLaw && s.perLaw.length);
+  return first
+    ? first.perLaw.map(
+        (row) => `<span class="law-head" title="${escapeHtml(row.legislation_code)}">${escapeHtml(row.legislation_short_name || row.legislation_code)}</span>`,
+      )
+    : ["Por legislação"];
+}
+
+function lawCells(perLaw, count) {
+  const rows = perLaw || [];
+  const cells = rows.map((row) =>
+    row.sample_verdict === "no_limit"
+      ? `<span class="law-none" title="${escapeHtml(`${row.legislation_short_name}: sem limite aplicável`)}"></span>`
+      : `<span class="law-cell" title="${escapeHtml(lawTitle(row))}">${badge(stateTone(row.sample_verdict), verdictLabel(row.sample_verdict))}</span>`,
+  );
+  while (cells.length < count) cells.push("");
+  return cells;
 }
 
 function recentSamplesTable(rows) {
@@ -50,45 +80,80 @@ function recentSamplesTable(rows) {
       "Coleta",
       "Matriz",
       "Situação",
-      "Por legislação",
+      ...lawHeads(rows),
     ],
     sortable: true,
     empty: "Nenhuma amostra carregada ainda.",
     rows: rows.map((s) => [
       `<a href="/amostras/${encodeURIComponent(s.code)}"><code>${escapeHtml(s.code)}</code></a>`,
-      escapeHtml(s.point_name),
-      formatDateTime(s.collected_at),
+      `<span class="cell-wrap">${escapeHtml(s.point_name)}</span>`,
+      dateTimeCell(s.collected_at),
       matrixLabel(s.matrix),
       stateBadge(s.state),
-      lawBadges(s.perLaw),
+      ...lawCells(s.perLaw, lawHeads(rows).length),
     ]),
   });
 }
 
-function verdictsTable(rows) {
+function limitPhrase(r) {
+  const unit = r.limit_unit ? ` ${escapeHtml(r.limit_unit)}` : "";
+  if (r.limit_kind === "max") return `≤ ${formatNumber(r.limit_value)}${unit}`;
+  if (r.limit_kind === "min") return `≥ ${formatNumber(r.limit_value)}${unit}`;
+  if (r.limit_kind === "range") return `${formatNumber(r.limit_lower)} – ${formatNumber(r.limit_upper)}${unit}`;
+  return escapeHtml(r.limit_text || "—");
+}
+
+/** Reprovações agrupadas por parâmetro, em barras horizontais (pior primeiro). */
+function failureBars(rows) {
+  if (!rows.length) {
+    return `<div class="empty">Nenhuma reprovação no período — todos os vereditos estão conformes ou indeterminados.</div>`;
+  }
+  const byParam = new Map();
+  for (const r of rows) {
+    const key = r.parameter_code;
+    if (!byParam.has(key)) {
+      byParam.set(key, { code: key, name: r.parameter_name, n: 0, samples: new Set(), laws: new Set() });
+    }
+    const g = byParam.get(key);
+    g.n += 1;
+    g.samples.add(r.sample_code);
+    g.laws.add(r.legislation_short_name);
+  }
+  const groups = [...byParam.values()].sort(
+    (a, b) => b.n - a.n || b.samples.size - a.samples.size || a.name.localeCompare(b.name, "pt-BR"),
+  );
+  const max = groups[0].n;
+  return `<ol class="fail-bars">${groups
+    .map((g) => {
+      const pct = Math.max(4, Math.round((g.n / max) * 100));
+      const laws = [...g.laws].sort().join(" · ");
+      return `<li>
+        <a class="fail-row" href="/resultados?param=${encodeURIComponent(g.code)}" title="Ver ${escapeHtml(g.name)} no tempo">
+          <span class="fail-name">${escapeHtml(g.name)}</span>
+          <span class="fail-track"><span class="fail-fill" style="width:${pct}%"></span></span>
+          <span class="fail-count"><strong>${g.n}</strong> reprovaç${g.n === 1 ? "ão" : "ões"} · ${g.samples.size} amostra${g.samples.size === 1 ? "" : "s"}</span>
+          <span class="fail-laws" title="${escapeHtml(laws)}">${escapeHtml(laws)}</span>
+        </a>
+      </li>`;
+    })
+    .join("")}</ol>`;
+}
+
+/** Só os vereditos não conformes, com o que foi medido e o limite que estourou. */
+function failuresTable(rows) {
   return table({
-    head: [
-      "Amostra",
-      "Parâmetro",
-      "Resultado",
-      "Legislação",
-      "Limite",
-      "Veredito",
-    ],
-    empty: "Nenhum veredito calculado ainda.",
+    head: ["Amostra", "Coleta", "Parâmetro", "Medido", "Limite", "Legislação"],
+    sortable: true,
+    empty: "Nenhuma reprovação no período.",
     rows: rows.map((r) => [
       `<a href="/amostras/${encodeURIComponent(r.sample_code)}"><code>${escapeHtml(r.sample_code)}</code></a>`,
+      formatDateTime(r.collected_at),
       escapeHtml(r.parameter_name),
-      `<strong>${escapeHtml(r.result_value)}</strong> <span class="unit">${escapeHtml(r.result_unit)}</span>`,
+      r.value_numeric !== null && r.value_numeric !== undefined
+        ? `<strong class="fail-value">${formatNumber(r.value_numeric)}</strong> <span class="unit">${escapeHtml(r.result_unit || "")}</span>`
+        : escapeHtml(r.value_text || "—"),
+      limitPhrase(r),
       escapeHtml(r.legislation_short_name),
-      r.limit_kind === "max"
-        ? `≤ ${formatNumber(r.limit_value)} ${escapeHtml(r.limit_unit || "")}`
-        : r.limit_kind === "min"
-          ? `≥ ${formatNumber(r.limit_value)} ${escapeHtml(r.limit_unit || "")}`
-          : r.limit_kind === "range"
-            ? `${formatNumber(r.limit_lower)} – ${formatNumber(r.limit_upper)} ${escapeHtml(r.limit_unit || "")}`
-            : escapeHtml(r.limit_text || "—"),
-      badge(stateTone(r.verdict), verdictLabel(r.verdict)),
     ]),
   });
 }
@@ -116,7 +181,49 @@ function stateBreakdown(samples) {
   if (!items.length) {
     return `<div class="empty">Nenhuma amostra para resumir — carregue dados (reais ou de demonstração) para ver a conformidade.</div>`;
   }
-  return `<div class="stats stats-lg">${items.map(stat).join("")}</div>`;
+  return `<div class="compliance-row">
+    ${complianceDonut(counts)}
+    <div class="stats stats-lg">${items.map(stat).join("")}</div>
+  </div>`;
+}
+
+const DONUT_COLORS = {
+  compliant: "var(--ok)",
+  non_compliant: "var(--bad)",
+  indeterminate: "#9ca3af",
+  not_evaluated: "var(--warn)",
+};
+
+/** Rosca: fatia por situação; no centro, % de amostras conformes entre as julgadas. */
+function complianceDonut(counts) {
+  const keys = ["compliant", "non_compliant", "indeterminate", "not_evaluated"];
+  const total = keys.reduce((acc, k) => acc + (counts[k] || 0), 0);
+  if (!total) return "";
+  const pct = Math.round(((counts.compliant || 0) / total) * 100);
+  const r = 52;
+  const c = 2 * Math.PI * r;
+  const gap = total > 1 ? 3 : 0;
+  let offset = 0;
+  const arcs = keys
+    .filter((k) => counts[k])
+    .map((k) => {
+      const len = (counts[k] / total) * c;
+      const dash = Math.max(len - gap, 0.5);
+      const arc = `<circle class="donut-arc" r="${r}" cx="70" cy="70" stroke="${DONUT_COLORS[k]}"
+          stroke-dasharray="${dash.toFixed(2)} ${(c - dash).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}">
+          <title>${escapeHtml(verdictLabel(k))}: ${counts[k]} de ${total}</title></circle>`;
+      offset += len;
+      return arc;
+    })
+    .join("");
+  return `<figure class="donut" aria-label="${pct}% das amostras julgadas estão conformes">
+    <svg viewBox="0 0 140 140" role="img">
+      <circle r="${r}" cx="70" cy="70" class="donut-track"></circle>
+      <g transform="rotate(-90 70 70)">${arcs}</g>
+      <text x="70" y="68" class="donut-pct">${pct}%</text>
+      <text x="70" y="88" class="donut-label">conformes</text>
+    </svg>
+  </figure>`;
 }
 
 const PERIODS = [
@@ -158,8 +265,10 @@ function periodBar(rows, period) {
   </div>`;
 }
 
-export function renderOverview({ overview, kpis, samples, demo, period: periodId = null }) {
+export function renderOverview({ overview, kpis, samples, demo, failures = [], period: periodId = null }) {
   const { period, rows: periodSamples } = filterByPeriod(samples, periodId);
+  const periodFailures = filterByPeriod(failures, period.id).rows;
+  const failingSamples = new Set(periodFailures.map((r) => r.sample_code)).size;
   // Falha de conexão continua em destaque no topo; conexão OK vira uma linha discreta no fim.
   const failureBlock = overview.ok
     ? ""
@@ -240,14 +349,23 @@ ${demoLine}
 </section>
 
 <section>
+  <div class="section-head">
+    <h2>O que está reprovando</h2>
+    <span class="period-range">${periodFailures.length} reprovaç${periodFailures.length === 1 ? "ão" : "ões"} em ${failingSamples} amostra${failingSamples === 1 ? "" : "s"} · ${escapeHtml(period.label === "Tudo" ? "todo o período" : `período: ${period.label.toLowerCase()}`)}</span>
+  </div>
+  <p class="muted small section-lead">Cada reprovação é um resultado acima/abaixo do limite de uma lei. Uma única reprovação já torna a amostra não conforme. Clique no parâmetro para ver a série no tempo.</p>
+  ${failureBars(periodFailures)}
+</section>
+
+<section>
   <h2>Amostras recentes <span class="h2-hint">clique no título de uma coluna para ordenar</span></h2>
   ${recentSamplesTable(samples.slice(0, 12))}
   <p><a href="/amostras">Ver todas as amostras →</a></p>
 </section>
 
 <section>
-  <h2>Últimos vereditos</h2>
-  ${verdictsTable(overview.recentResults)}
+  <h2>Reprovações recentes <span class="h2-hint">clique no título de uma coluna para ordenar</span></h2>
+  ${failuresTable(periodFailures.slice(0, 12))}
   <p><a href="/resultados">Ver resultados no tempo →</a> · <a href="/comparativo">Comparar parâmetro × legislação →</a></p>
 </section>
 
@@ -321,4 +439,10 @@ function viewList(views) {
   });
 }
 
-export { stateTone, stateBadge, lawBadges };
+/** Data em cima, hora embaixo (economiza largura nas tabelas). */
+function dateTimeCell(value) {
+  const [date, time] = String(formatDateTime(value)).split(" ");
+  return time ? `${escapeHtml(date)}<br><span class="muted small">${escapeHtml(time)}</span>` : escapeHtml(date);
+}
+
+export { stateTone, stateBadge, lawBadges, lawHeads, lawCells, dateTimeCell };

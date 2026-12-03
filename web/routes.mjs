@@ -12,6 +12,7 @@ import {
   getLegislations,
   getLimits,
   getDashboardKpis,
+  getFailingVerdicts,
   hasDemoData,
 } from "./lib/data.mjs";
 import { renderOverview } from "./pages/overview.mjs";
@@ -60,14 +61,22 @@ export const routes = [
     method: "GET",
     path: "/",
     handler: async ({ query }) => {
-      const [overview, kpis, samples, demo] = await Promise.all([
+      const [overview, kpis, samples, demo, failures] = await Promise.all([
         getOverview(),
         getDashboardKpis(),
         listSamples({ limit: 500 }),
         hasDemoData(),
+        getFailingVerdicts().catch(() => []),
       ]);
       return html(
-        renderOverview({ overview, kpis, samples, demo, period: query.get("periodo") }),
+        renderOverview({
+          overview,
+          kpis,
+          samples,
+          demo,
+          failures,
+          period: query.get("periodo"),
+        }),
       );
     },
   },

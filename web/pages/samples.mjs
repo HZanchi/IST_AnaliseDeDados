@@ -5,7 +5,7 @@ import {
   sampleStatusLabel,
   verdictLabel,
 } from "../lib/format.mjs";
-import { stateBadge, lawBadges, stateTone } from "./overview.mjs";
+import { stateBadge, stateTone, lawHeads, lawCells, dateTimeCell } from "./overview.mjs";
 
 const STATE_OPTIONS = [
   ["", "Todas"],
@@ -96,21 +96,21 @@ export function renderSamples({ samples, filters }) {
       "Matriz",
       "Status",
       "Situação",
-      "Por legislação",
+      ...lawHeads(rows),
     ],
     sortable: true,
     empty: "Nenhuma amostra corresponde ao filtro (ou nenhuma amostra carregada).",
     rows: rows.map((s) => [
       `<a href="/amostras/${encodeURIComponent(s.code)}"><code>${escapeHtml(s.code)}</code></a>`,
-      `${escapeHtml(s.point_name)}<br><span class="muted">${escapeHtml(s.point_code)}</span>`,
-      formatDateTime(s.collected_at),
-      matrixLabel(s.matrix),
+      `<span class="cell-wrap">${escapeHtml(s.point_name)}<br><span class="muted">${escapeHtml(s.point_code)}</span></span>`,
+      dateTimeCell(s.collected_at),
+      `<span class="cell-wrap cell-narrow">${matrixLabel(s.matrix)}</span>`,
       badge(
         s.status === "reported" ? "info" : s.status === "void" ? "bad" : "neutral",
         sampleStatusLabel(s.status),
       ),
       stateBadge(s.state),
-      lawBadges(s.perLaw),
+      ...lawCells(s.perLaw, lawHeads(rows).length),
     ]),
   })}
 </section>`;

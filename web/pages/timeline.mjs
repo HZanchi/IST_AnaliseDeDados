@@ -7,7 +7,7 @@ import {
   verdictKind,
   limitPhrase,
 } from "../lib/format.mjs";
-import { timeChart } from "../lib/chart.mjs";
+import { timeChart, SERIES_COLORS } from "../lib/chart.mjs";
 
 function parameterForm(catalog, selected) {
   const options = catalog
@@ -27,34 +27,96 @@ function parameterForm(catalog, selected) {
 
 function thresholdsFromLimits(limits) {
   const out = [];
+  const add = (kind, value, ll) =>
+    out.push({
+      y: Number(value),
+      kind,
+      head: `${kind === "max" ? "máx" : "mín"} ${formatNumber(value)} ${ll.unit || ""}`.trim(),
+      law: ll.law_short_name,
+    });
   for (const ll of limits) {
-    const scope = ll.applies_to_matrix ? ` · ${matrixLabel(ll.applies_to_matrix)}` : "";
-    if (ll.limit_kind === "max") {
-      out.push({
-        y: Number(ll.limit_value),
-        kind: "max",
-        label: `máx ${formatNumber(ll.limit_value)} ${ll.unit || ""} · ${ll.law_short_name}${scope}`,
-      });
-    } else if (ll.limit_kind === "min") {
-      out.push({
-        y: Number(ll.limit_value),
-        kind: "min",
-        label: `mín ${formatNumber(ll.limit_value)} ${ll.unit || ""} · ${ll.law_short_name}${scope}`,
-      });
-    } else if (ll.limit_kind === "range") {
-      out.push({
-        y: Number(ll.limit_upper),
-        kind: "max",
-        label: `máx ${formatNumber(ll.limit_upper)} ${ll.unit || ""} · ${ll.law_short_name}${scope}`,
-      });
-      out.push({
-        y: Number(ll.limit_lower),
-        kind: "min",
-        label: `mín ${formatNumber(ll.limit_lower)} ${ll.unit || ""} · ${ll.law_short_name}${scope}`,
-      });
+    if (ll.limit_kind === "max") add("max", ll.limit_value, ll);
+    else if (ll.limit_kind === "min") add("min", ll.limit_value, ll);
+    else if (ll.limit_kind === "range") {
+      add("max", ll.limit_upper, ll);
+      add("min", ll.limit_lower, ll);
     }
   }
   return out;
+}
+
+/** O limite vale para esta matriz? (sem matriz definida = vale para todas) */
+const appliesTo = (ll, matrix) => !ll.applies_to_matrix || ll.applies_to_matrix === matrix;
+
+/**
+ * Um gráfico por matriz (água superficial, tratada…): cada matriz tem seus
+ * próprios limites, então misturar tudo numa linha só desenhava limites de
+ * água tratada sobre amostras de rio. Dentro do gráfico, uma linha por ponto
+ * de coleta; pontos vermelhos = reprovaram em alguma lei.
+ */
+function matrixCharts({ numeric, limits, verdicts, parameter }) {
+  if (!numeric.length) return "";
+  const badSamples = new Set(
+    verdicts.filter((v) => v.verdict === "non_compliant").map((v) => v.sample_code),
+  );
+  const times = numeric.map((r) => new Date(r.collected_at).getTime());
+  const tRange = [Math.min(...times), Math.max(...times)];
+
+  const pointColor = new Map();
+  for (const r of numeric) {
+    if (!pointColor.has(r.point_name)) {
+      pointColor.set(r.point_name, SERIES_COLORS[pointColor.size % SERIES_COLORS.length]);
+    }
+  }
+
+  const matrices = [...new Set(numeric.map((r) => r.matrix))];
+  return matrices
+    .map((m) => {
+      const rows = numeric.filter((r) => r.matrix === m);
+      const byPoint = new Map();
+      for (const r of rows) {
+        if (!byPoint.has(r.point_name)) byPoint.set(r.point_name, []);
+        byPoint.get(r.point_name).push(r);
+      }
+      const series = [...byPoint].map(([name, rs]) => ({
+        name,
+        color: pointColor.get(name),
+        points: rs.map((r) => ({
+          t: r.collected_at,
+          y: Number(r.value_numeric),
+          bad: badSamples.has(r.sample_code),
+          label: `${r.sample_code} · ${name} · ${formatDateTime(r.collected_at)} · ${formatNumber(r.value_numeric)} ${r.unit || parameter.unit || ""}${badSamples.has(r.sample_code) ? " · fora do limite" : ""}`,
+        })),
+      }));
+      const mLimits = limits.filter((ll) => appliesTo(ll, m));
+      const thresholds = thresholdsFromLimits(mLimits);
+      const svg = timeChart({ series, thresholds, yUnit: parameter.unit || "", tRange });
+      const legend = series
+        .map(
+          (s) =>
+            `<li><span class="legend-line" style="background:${s.color}"></span>${escapeHtml(s.name)}</li>`,
+        )
+        .join("");
+      const outCount = rows.filter((r) => badSamples.has(r.sample_code)).length;
+      const lawsNote = mLimits.length
+        ? `Limites: ${mLimits
+            .map((ll) => {
+              const phrase = limitPhrase(ll);
+              return `${escapeHtml(ll.law_short_name)} (${phrase && phrase !== "—" ? escapeHtml(phrase) : "sem valor numérico — não entra no gráfico"})`;
+            })
+            .join(" · ")}`
+        : "Nenhuma lei carregada tem limite para esta matriz.";
+      return `<div class="chart-panel">
+        <div class="chart-panel-head">
+          <h4>${escapeHtml(matrixLabel(m))}</h4>
+          <span class="muted small">${rows.length} resultado(s)${outCount ? ` · <strong class="text-bad">${outCount} fora do limite</strong>` : ""}</span>
+        </div>
+        <ul class="chart-legend">${legend}<li><span class="legend-dot"></span>fora do limite</li></ul>
+        <div class="chart-wrap">${svg}</div>
+        <p class="muted small chart-panel-note">${lawsNote}</p>
+      </div>`;
+    })
+    .join("");
 }
 
 export function renderTimeline({ timeline, catalog, selectedCode }) {
@@ -63,29 +125,23 @@ export function renderTimeline({ timeline, catalog, selectedCode }) {
   const numeric = results.filter(
     (r) => r.value_numeric !== null && r.value_numeric !== undefined,
   );
-  const thresholds = thresholdsFromLimits(limits);
-  const chart = numeric.length
-    ? timeChart({
-        points: numeric.map((r) => ({
-          t: r.collected_at,
-          y: Number(r.value_numeric),
-          label: `${r.sample_code} · ${formatDateTime(r.collected_at)} · ${formatNumber(r.value_numeric)} ${r.unit || parameter.unit || ""} · ${r.point_name}`,
-        })),
-        thresholds,
-        yUnit: parameter.unit || "",
-      })
-    : "";
+  const chart = matrixCharts({ numeric, limits, verdicts, parameter });
 
-  const limitLegend = limits.length
-    ? `<ul class="chips">${limits
-        .map(
-          (ll) =>
-            `<li>${escapeHtml(ll.law_short_name)} — ${escapeHtml(limitPhrase(ll))}${
-              ll.applies_to_matrix ? ` <span class="muted">(${escapeHtml(matrixLabel(ll.applies_to_matrix))})</span>` : ""
-            }</li>`,
-        )
-        .join("")}</ul>`
-    : `<p class="muted">Nenhum limite carregado para este parâmetro.</p>`;
+  // limites de matrizes sem nenhuma amostra: avisados à parte, fora dos gráficos
+  const presentMatrices = new Set(numeric.map((r) => r.matrix));
+  const unused = limits.filter(
+    (ll) => ll.applies_to_matrix && !presentMatrices.has(ll.applies_to_matrix),
+  );
+  const limitLegend = !limits.length
+    ? `<p class="muted">Nenhum limite carregado para este parâmetro.</p>`
+    : unused.length
+      ? `<p class="muted small">Sem amostras para comparar: ${unused
+          .map(
+            (ll) =>
+              `${escapeHtml(ll.law_short_name)} — ${escapeHtml(limitPhrase(ll))} (${escapeHtml(matrixLabel(ll.applies_to_matrix))})`,
+          )
+          .join(" · ")}</p>`
+      : "";
 
   const verdictBySampleLaw = new Map(
     verdicts.map((v) => [`${v.sample_code}|${v.law_code}`, v]),
@@ -94,7 +150,7 @@ export function renderTimeline({ timeline, catalog, selectedCode }) {
   const body = `
 <section>
   <h2>Resultados ao longo do tempo</h2>
-  <p class="muted">Série temporal de um parâmetro com as linhas de limite das legislações carregadas. Passe o mouse sobre um ponto para ver a amostra.</p>
+  <p class="muted">Um gráfico por matriz, cada um só com os limites que valem para ela; uma linha por ponto de coleta. Passe o mouse sobre um ponto para ver a amostra.</p>
   ${parameterForm(catalog, selectedCode)}
 </section>
 
@@ -102,14 +158,13 @@ export function renderTimeline({ timeline, catalog, selectedCode }) {
   <h3>${escapeHtml(parameter.name)} <span class="muted">· ${escapeHtml(parameter.category)} · ${escapeHtml(parameter.unit || "sem unidade")}</span></h3>
   ${
     chart
-      ? `<div class="chart-wrap">${chart}</div>`
+      ? chart
       : notice({
           tone: "warn",
           title: "Sem valores numéricos para traçar.",
           body: "Este parâmetro ainda não tem resultados no banco. Carregue dados (<code>npm run demo:seed</code>) ou cadastre ensaios pela interface de CRUD.",
         })
   }
-  <p class="muted">Limites de referência:</p>
   ${limitLegend}
 </section>
 
