@@ -3,3 +3,6 @@ node_modules/
 
 # Dados do Postgres portátil (Docker). Estado local do banco, não versionar.
 pgdata/
+
+# Postgres embutido (npm run db:local). Estado local do banco, não versionar.
+local-db/data/

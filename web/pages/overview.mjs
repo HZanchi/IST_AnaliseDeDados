@@ -4,7 +4,9 @@ import {
   table,
   layout,
   statsGrid,
+  stat,
   notice,
+  helpTip,
 } from "../lib/html.mjs";
 import {
   formatDateTime,
@@ -47,17 +49,16 @@ function recentSamplesTable(rows) {
       "Ponto de coleta",
       "Coleta",
       "Matriz",
-      "Resultados",
       "Situação",
       "Por legislação",
     ],
+    sortable: true,
     empty: "Nenhuma amostra carregada ainda.",
     rows: rows.map((s) => [
       `<a href="/amostras/${encodeURIComponent(s.code)}"><code>${escapeHtml(s.code)}</code></a>`,
       escapeHtml(s.point_name),
       formatDateTime(s.collected_at),
       matrixLabel(s.matrix),
-      formatNumber(s.result_count ?? 0, { maxDigits: 0 }),
       stateBadge(s.state),
       lawBadges(s.perLaw),
     ]),
@@ -115,31 +116,29 @@ function stateBreakdown(samples) {
   if (!items.length) {
     return `<div class="empty">Nenhuma amostra para resumir — carregue dados (reais ou de demonstração) para ver a conformidade.</div>`;
   }
-  return statsGrid(items);
+  return `<div class="stats stats-lg">${items.map(stat).join("")}</div>`;
 }
 
 export function renderOverview({ overview, kpis, samples, demo }) {
-  const statusBlock = overview.ok
-    ? `<div class="hero hero-ok">
-         <div class="hero-mark">✓</div>
-         <div>
-           <h1>Conexão com o banco OK</h1>
-           <p>
-             Postgres <code>${escapeHtml(overview.connection.host)}:${escapeHtml(overview.connection.port)}/${escapeHtml(overview.connection.database)}</code>
-             respondeu em <strong>${overview.latencyMs.toFixed(1)} ms</strong> —
-             servidor ${escapeHtml(overview.serverVersion)} ·
-             ${escapeHtml(overview.connection.user)}
-           </p>
-         </div>
-       </div>`
-    : `<div class="hero hero-bad">
+  // Falha de conexão continua em destaque no topo; conexão OK vira uma linha discreta no fim.
+  const failureBlock = overview.ok
+    ? ""
+    : `<section>
+       <div class="hero hero-bad">
          <div class="hero-mark">✕</div>
          <div>
            <h1>Falha na conexão</h1>
            <p>${escapeHtml(overview.error)}</p>
            <p class="hint">Confira <code>DATABASE_URL</code> em <code>.env</code> e rode as migrações do banco de dados.</p>
          </div>
-       </div>`;
+       </div>
+     </section>`;
+
+  const connectionLine = overview.ok
+    ? `<p class="status-line"><span class="status-dot status-dot-ok" aria-hidden="true"></span>
+         Banco conectado · <code>${escapeHtml(overview.connection.host)}:${escapeHtml(overview.connection.port)}/${escapeHtml(overview.connection.database)}</code>
+         · ${overview.latencyMs.toFixed(1)} ms · Postgres ${escapeHtml(overview.serverVersion)} · ${escapeHtml(overview.connection.user)}</p>`
+    : "";
 
   const emptyHint = overview.ok && !overview.hasSamples
     ? notice({
@@ -151,14 +150,15 @@ export function renderOverview({ overview, kpis, samples, demo }) {
       })
     : "";
 
-  const demoNotice = demo
-    ? notice({
-        tone: "warn",
-        title: "Dados de demonstração em uso.",
-        body: `As amostras/resultados marcados como <em>demonstração</em> existem apenas para ilustrar o dashboard enquanto não há ensaios reais no banco.
-          Remova com <code>npm run demo:purge</code> antes de carregar dados reais.`,
-      })
+  const demoLine = demo
+    ? `<p class="demo-line"><span class="status-dot status-dot-warn" aria-hidden="true"></span>
+         <strong>Dados de demonstração em uso</strong> — só ilustram o dashboard; remova com <code>npm run demo:purge</code> antes de carregar dados reais.</p>`
     : "";
+
+  const rollupHelp = helpTip(
+    `<strong>Regra de roll-up</strong> (vista <code>v_sample_compliance_summary</code>): qualquer veredito <em>não conforme</em> torna a amostra não conforme; <em>indeterminado</em> tem prioridade sobre <em>conforme</em>. Amostras sem limite aplicável à matriz/data aparecem como <em>Sem limite</em> — a regra de matriz do esquema impede comparar lei de água superficial com amostra de água tratada.`,
+    "Como a conformidade por amostra é calculada",
+  );
 
   const technical = `
 <section class="grid-2">
@@ -181,32 +181,18 @@ export function renderOverview({ overview, kpis, samples, demo }) {
 </section>`;
 
   const body = `
-<section>
-  ${statusBlock}
-  ${emptyHint}
-  ${demoNotice}
-</section>
-
-<section>
-  <h2>Indicadores</h2>
-  ${statsGrid([
-    { value: formatNumber(kpis.counts.samples, { maxDigits: 0 }), label: "amostras" },
-    { value: formatNumber(kpis.counts.results, { maxDigits: 0 }), label: "resultados" },
-    { value: formatNumber(kpis.verdicts.verdicts_total, { maxDigits: 0 }), label: "vereditos ativos", hint: `${formatNumber(kpis.verdicts.results_judged, { maxDigits: 0 })} resultados julgados` },
-    { value: formatNumber(kpis.counts.legislation_limits, { maxDigits: 0 }), label: "limites carregados", hint: `${formatNumber(kpis.parametersWithLimits, { maxDigits: 0 })} parâmetros com limite` },
-    { value: formatNumber(kpis.counts.legislations, { maxDigits: 0 }), label: "legislações" },
-    { value: formatNumber(kpis.parametersMeasured, { maxDigits: 0 }), label: "parâmetros medidos" },
-  ])}
-</section>
+${failureBlock}
+${emptyHint ? `<section>${emptyHint}</section>` : ""}
+${demoLine}
 
 <section>
   <h2>Conformidade por amostra</h2>
   ${stateBreakdown(samples)}
-  <p class="muted">Regra de roll-up (vista <code>v_sample_compliance_summary</code>): qualquer veredito <em>não conforme</em> torna a amostra não conforme; <em>indeterminado</em> tem prioridade sobre <em>conforme</em>. Amostras sem limite aplicável à matriz/data aparecem como <em>Sem limite</em> — a regra de matriz do esquema impede comparar lei de água superficial com amostra de água tratada.</p>
+  ${rollupHelp}
 </section>
 
 <section>
-  <h2>Amostras recentes</h2>
+  <h2>Amostras recentes <span class="h2-hint">clique no título de uma coluna para ordenar</span></h2>
   ${recentSamplesTable(samples.slice(0, 12))}
   <p><a href="/amostras">Ver todas as amostras →</a></p>
 </section>
@@ -217,7 +203,9 @@ export function renderOverview({ overview, kpis, samples, demo }) {
   <p><a href="/resultados">Ver resultados no tempo →</a> · <a href="/comparativo">Comparar parâmetro × legislação →</a></p>
 </section>
 
-${technical}`;
+${technical}
+
+${connectionLine}`;
 
   return layout({
     title: "Projeto IST — visão geral da conformidade",

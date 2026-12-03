@@ -27,6 +27,12 @@ import { adminRoutes } from "./routes/admin.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const stylesCss = readFileSync(join(here, "public", "styles.css"), "utf8");
+const IMAGES = new Map(
+  ["icone_pagina.png", "unisenai_logo.png"].map((name) => [
+    name,
+    readFileSync(join(here, "public", "img", name)),
+  ]),
+);
 
 const HTML = { "content-type": "text/html; charset=utf-8" };
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
@@ -96,6 +102,15 @@ export const routes = [
       headers: { "content-type": "text/css; charset=utf-8" },
       body: stylesCss,
     }),
+  },
+  {
+    method: "GET",
+    path: "/img/:file",
+    handler: ({ params }) => {
+      const img = IMAGES.get(params.file);
+      if (!img) return notFound("GET", `/img/${params.file}`);
+      return { status: 200, headers: { "content-type": "image/png" }, body: img };
+    },
   },
   {
     method: "GET",

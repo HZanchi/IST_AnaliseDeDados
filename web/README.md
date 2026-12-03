@@ -23,6 +23,20 @@ No primeiro boot o container cria o banco `waterquality` e aplica, em ordem,
 `db/init/02_data.sql` (dados atuais). Nos boots seguintes usa o estado salvo em
 `./pgdata`. Resetar do zero: `docker compose down && rm -rf pgdata && docker compose up -d`.
 
+#### Alternativa sem Docker
+
+Em máquinas sem Docker (ou sem permissão para instalar o PostgreSQL), o banco
+pode rodar embutido via npm, com as mesmas credenciais e porta do compose:
+
+```bash
+npm install
+npm run db:local            # deixe rodando; Ctrl+C para parar
+```
+
+No primeiro boot ele aplica `db/init/*.sql` (mesmo schema e dados do
+container) e guarda o estado em `local-db/data/`. Para resetar do zero, apague
+essa pasta e rode de novo.
+
 ### 2. Dashboard
 
 ```bash
