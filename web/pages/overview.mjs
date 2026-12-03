@@ -3,12 +3,12 @@ import {
   badge,
   table,
   layout,
-  statsGrid,
   stat,
   notice,
   helpTip,
 } from "../lib/html.mjs";
 import {
+  formatDate,
   formatDateTime,
   formatNumber,
   verdictLabel,
@@ -20,7 +20,7 @@ import {
 function stateTone(state) {
   if (state === "compliant") return "ok";
   if (state === "non_compliant") return "bad";
-  if (state === "indeterminate" || state === "not_evaluated") return "warn";
+  if (state === "not_evaluated") return "warn";
   return "neutral";
 }
 
@@ -119,7 +119,47 @@ function stateBreakdown(samples) {
   return `<div class="stats stats-lg">${items.map(stat).join("")}</div>`;
 }
 
-export function renderOverview({ overview, kpis, samples, demo }) {
+const PERIODS = [
+  { id: "tudo", label: "Tudo", days: null },
+  { id: "mes", label: "Mês", days: 30 },
+  { id: "semana", label: "Semana", days: 7 },
+  { id: "dia", label: "Dia", days: 1 },
+];
+
+/** Amostras coletadas dentro do período escolhido (contado a partir de agora). */
+function filterByPeriod(samples, periodId) {
+  const period = PERIODS.find((p) => p.id === periodId) || PERIODS[0];
+  if (!period.days) return { period, rows: samples };
+  const since = Date.now() - period.days * 24 * 3600 * 1000;
+  return {
+    period,
+    rows: samples.filter((s) => new Date(s.collected_at).getTime() >= since),
+  };
+}
+
+/** Faixa de datas efetivamente coberta pelas amostras + seletor de período. */
+function periodBar(rows, period) {
+  const times = rows.map((s) => new Date(s.collected_at).getTime()).filter(Number.isFinite);
+  const n = rows.length;
+  const range = times.length
+    ? (() => {
+        const from = formatDate(new Date(Math.min(...times)));
+        const to = formatDate(new Date(Math.max(...times)));
+        return `${from === to ? `Coletas de ${from}` : `Coletas de ${from} a ${to}`} · ${n} amostra${n === 1 ? "" : "s"}`;
+      })()
+    : "Nenhuma coleta neste período";
+  const links = PERIODS.map(
+    (p) =>
+      `<a href="/?periodo=${p.id}" class="${p.id === period.id ? "active" : ""}"${p.id === period.id ? ' aria-current="true"' : ""}>${p.label}</a>`,
+  ).join("");
+  return `<div class="period-bar">
+    <span class="period-range">${escapeHtml(range)}</span>
+    <nav class="period-switch" aria-label="Período">${links}</nav>
+  </div>`;
+}
+
+export function renderOverview({ overview, kpis, samples, demo, period: periodId = null }) {
+  const { period, rows: periodSamples } = filterByPeriod(samples, periodId);
   // Falha de conexão continua em destaque no topo; conexão OK vira uma linha discreta no fim.
   const failureBlock = overview.ok
     ? ""
@@ -161,23 +201,26 @@ export function renderOverview({ overview, kpis, samples, demo }) {
   );
 
   const technical = `
-<section class="grid-2">
-  <div>
-    <h2>Contagens por tabela</h2>
-    ${statsGrid(
-      Object.entries(kpis.counts).map(([name, n]) => ({
-        value: formatNumber(n, { maxDigits: 0 }),
-        label: name,
-      })),
-    )}
-  </div>
-  <div>
-    <h2>Cobertura técnica</h2>
-    <p class="muted">Migrações aplicadas:</p>
-    ${migrationList(overview.migrations)}
-    <p class="muted">Views de conformidade:</p>
-    ${viewList(overview.views)}
-  </div>
+<section>
+  <h2>Contagens por tabela</h2>
+  ${tableCounts(kpis.counts)}
+</section>
+
+<section>
+  <details class="collapse">
+    <summary>
+      <span class="collapse-title">Cobertura técnica</span>
+      <span class="muted small">${overview.migrations.length} migraç${overview.migrations.length === 1 ? "ão" : "ões"} aplicada${overview.migrations.length === 1 ? "" : "s"} · ${overview.views.length} view${overview.views.length === 1 ? "" : "s"} de conformidade</span>
+    </summary>
+    <div class="collapse-body">
+      <h3>Migrações aplicadas</h3>
+      <p class="muted small">Arquivos SQL que criaram e evoluíram a estrutura do banco, em ordem. A tabela <code>schema_migrations</code> registra quando cada um foi aplicado.</p>
+      ${migrationList(overview.migrations)}
+      <h3>Views de conformidade</h3>
+      <p class="muted small">Consultas salvas no próprio Postgres que o dashboard lê para montar os vereditos.</p>
+      ${viewList(overview.views)}
+    </div>
+  </details>
 </section>`;
 
   const body = `
@@ -186,8 +229,13 @@ ${emptyHint ? `<section>${emptyHint}</section>` : ""}
 ${demoLine}
 
 <section>
-  <h2>Conformidade por amostra</h2>
-  ${stateBreakdown(samples)}
+  <div class="section-head">
+    <h2>Conformidade por amostra</h2>
+    ${periodBar(periodSamples, period)}
+  </div>
+  ${period.days && !periodSamples.length
+    ? `<div class="empty">Nenhuma amostra coletada ${period.days === 1 ? "nas últimas 24 horas" : `nos últimos ${period.days} dias`}. <a href="/?periodo=tudo">Ver todo o período →</a></div>`
+    : stateBreakdown(periodSamples)}
   ${rollupHelp}
 </section>
 
@@ -213,21 +261,64 @@ ${connectionLine}`;
   });
 }
 
+const TABLE_LABELS = {
+  sampling_points: "Pontos de coleta",
+  samples: "Amostras",
+  test_parameters: "Parâmetros",
+  results: "Resultados",
+  legislations: "Legislações",
+  legislation_limits: "Limites",
+  compliance_verdicts: "Vereditos",
+};
+
+/** 7 contagens em grade 3 × 3; a última (vereditos) fica na coluna do meio. */
+function tableCounts(counts) {
+  const entries = Object.entries(counts || {});
+  if (!entries.length) return `<div class="empty">Sem contagens.</div>`;
+  return `<div class="counts-grid">${entries
+    .map(
+      ([name, n]) => `<div class="stat">
+        <div class="stat-value">${escapeHtml(formatNumber(n, { maxDigits: 0 }))}</div>
+        <div class="stat-name">${escapeHtml(TABLE_LABELS[name] || name)}</div>
+        <div class="stat-label">${escapeHtml(name)}</div>
+      </div>`,
+    )
+    .join("")}</div>`;
+}
+
+const MIGRATION_NOTES = {
+  "0001_extensions.sql": "extensões do Postgres (citext, pgcrypto)",
+  "0002_core_schema.sql": "tabelas principais: pontos, amostras, parâmetros, resultados, leis, limites, vereditos",
+  "0003_published_units.sql": "valor e unidade como a lei publica, ao lado do valor canônico",
+  "0004_relax_ambiguous_canonical.sql": "permite limite sem valor canônico quando a conversão é ambígua",
+  "0005_matrix_scope.sql": "todo limite declara a matriz de água a que se aplica",
+  "0006_composite_limits.sql": "regras compostas (limites com várias entradas)",
+  "0007_laboratories.sql": "cadastro de laboratórios",
+};
+
+const VIEW_NOTES = {
+  v_compliance_verdicts: "vereditos vigentes (ignora os aposentados), com a legislação de cada limite",
+  v_sample_compliance_summary: "resumo por amostra × legislação: pior veredito vence",
+};
+
 function migrationList(migrations) {
   if (!migrations.length) return `<div class="empty">Nenhuma migração registrada.</div>`;
-  return `<ul class="chips">${migrations
-    .map(
-      (m) =>
-        `<li><code>${escapeHtml(m.name)}</code> ${badge("ok", formatDateTime(m.applied_at))}</li>`,
-    )
-    .join("")}</ul>`;
+  return table({
+    head: ["Arquivo", "O que faz", "Aplicada em"],
+    rows: migrations.map((m) => [
+      `<code>${escapeHtml(m.name)}</code>`,
+      escapeHtml(MIGRATION_NOTES[m.name] || "—"),
+      formatDateTime(m.applied_at),
+    ]),
+  });
 }
 
 function viewList(views) {
   if (!views.length) return `<div class="empty">Nenhuma vista encontrada.</div>`;
-  return `<ul class="chips">${views
-    .map((v) => `<li><code>${escapeHtml(v)}</code></li>`)
-    .join("")}</ul>`;
+  return table({
+    head: ["View", "O que mostra"],
+    rows: views.map((v) => [`<code>${escapeHtml(v)}</code>`, escapeHtml(VIEW_NOTES[v] || "—")]),
+  });
 }
 
 export { stateTone, stateBadge, lawBadges };

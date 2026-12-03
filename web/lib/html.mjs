@@ -51,8 +51,8 @@ export function table({ head, rows, empty = "Sem registros.", sortable = false }
 }
 
 /** Bolinha "?" que mostra um texto explicativo ao passar o mouse (ou ao focar). */
-export function helpTip(html, label = "Como ler") {
-  return `<div class="help-tip">
+export function helpTip(html, label = "Como ler", { align = "left" } = {}) {
+  return `<div class="help-tip${align === "right" ? " help-tip-right" : ""}">
     <button type="button" class="help-dot" aria-label="${escapeHtml(label)}">?</button>
     <div class="help-pop" role="tooltip">${html}</div>
   </div>`;
@@ -63,6 +63,106 @@ export function helpTip(html, label = "Como ler") {
  * coluna (asc → desc). Datas dd/mm/aaaa e números são comparados pelo valor;
  * o resto pelo texto, o que agrupa valores iguais.
  */
+/*
+ * Dropdown estilizado para os <select> dos filtros: o <select> nativo continua
+ * no formulário (envio e acessibilidade), escondido; a lista visível é nossa.
+ */
+const SELECT_SCRIPT = `<script>
+(function () {
+  var open = null;
+  function close(w) {
+    if (!w) return;
+    w.classList.remove("open");
+    w.querySelector(".cselect-btn").setAttribute("aria-expanded", "false");
+    if (open === w) open = null;
+  }
+  document.addEventListener("click", function (e) {
+    if (open && !open.contains(e.target)) close(open);
+  });
+  document.querySelectorAll(".filters select").forEach(function (sel, n) {
+    var w = document.createElement("div");
+    w.className = "cselect";
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "cselect-btn";
+    btn.setAttribute("aria-haspopup", "listbox");
+    btn.setAttribute("aria-expanded", "false");
+    var txt = document.createElement("span");
+    btn.appendChild(txt);
+    var list = document.createElement("ul");
+    list.className = "cselect-list";
+    list.setAttribute("role", "listbox");
+    list.id = "cselect-" + n;
+    btn.setAttribute("aria-controls", list.id);
+    sel.parentNode.insertBefore(w, sel);
+    w.appendChild(btn);
+    w.appendChild(list);
+    w.appendChild(sel);
+    sel.classList.add("cselect-native");
+    sel.tabIndex = -1;
+    sel.setAttribute("aria-hidden", "true");
+
+    var items = Array.prototype.map.call(sel.options, function (o, i) {
+      var li = document.createElement("li");
+      li.setAttribute("role", "option");
+      li.textContent = o.textContent;
+      // preventDefault: o <li> fica dentro do <label>; sem isso o label
+      // repassa o clique ao botão e a lista reabre.
+      li.addEventListener("click", function (e) { e.preventDefault(); choose(i); close(w); btn.focus(); });
+      li.addEventListener("mousemove", function () { focusItem(i); });
+      list.appendChild(li);
+      return li;
+    });
+    var active = sel.selectedIndex;
+    function sync() {
+      txt.textContent = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent : "";
+      items.forEach(function (li, i) { li.setAttribute("aria-selected", i === sel.selectedIndex ? "true" : "false"); });
+    }
+    function focusItem(i) {
+      active = Math.max(0, Math.min(items.length - 1, i));
+      items.forEach(function (li, j) { li.classList.toggle("active", j === active); });
+    }
+    function choose(i) {
+      if (sel.selectedIndex !== i) {
+        sel.selectedIndex = i;
+        sel.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      sync();
+    }
+    function show() {
+      if (open && open !== w) close(open);
+      w.classList.add("open");
+      btn.setAttribute("aria-expanded", "true");
+      open = w;
+      focusItem(sel.selectedIndex);
+      var li = items[active];
+      if (li) list.scrollTop = li.offsetTop - list.clientHeight / 2 + li.offsetHeight / 2;
+    }
+    btn.addEventListener("click", function (e) {
+      e.preventDefault();
+      w.classList.contains("open") ? close(w) : show();
+    });
+    btn.addEventListener("keydown", function (e) {
+      var isOpen = w.classList.contains("open");
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (!isOpen) { show(); return; }
+        focusItem(active + (e.key === "ArrowDown" ? 1 : -1));
+        items[active].scrollIntoView({ block: "nearest" });
+      } else if ((e.key === "Enter" || e.key === " ") && isOpen) {
+        e.preventDefault();
+        choose(active);
+        close(w);
+      } else if (e.key === "Escape" && isOpen) {
+        e.preventDefault();
+        close(w);
+      }
+    });
+    sync();
+  });
+})();
+</script>`;
+
 const SORT_SCRIPT = `<script>
 (function () {
   function key(cell) {
@@ -151,7 +251,6 @@ export function layout({ title, active = "overview", body, subtitle = "" }) {
 <header class="topbar">
   <a class="brand" href="/"><img src="/img/unisenai_logo.png" alt="UniSENAI"><span>Projeto IST</span></a>
   <nav>${nav}</nav>
-  <a class="health-link" href="/health">/health</a>
 </header>
 <main>
 ${subtitle ? `<p class="page-subtitle">${subtitle}</p>` : ""}
@@ -159,6 +258,7 @@ ${body}
 </main>
 <footer>Dashboard de conformidade — ensaios × limites por legislação (CONAMA · WHO · EU · EPA) · renderizado no servidor, sem etapa de build</footer>
 ${body.includes('class="sortable"') ? SORT_SCRIPT : ""}
+${body.includes('class="filters"') ? SELECT_SCRIPT : ""}
 </body>
 </html>`;
 }

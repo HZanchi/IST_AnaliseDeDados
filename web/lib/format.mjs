@@ -70,7 +70,7 @@ export const VERDICT_LABEL = {
 export const VERDICT_KIND = {
   compliant: "ok",
   non_compliant: "bad",
-  indeterminate: "warn",
+  indeterminate: "neutral",
   not_evaluated: "warn",
   no_limit: "neutral",
   empty: "neutral",

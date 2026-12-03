@@ -59,14 +59,16 @@ export const routes = [
   {
     method: "GET",
     path: "/",
-    handler: async () => {
+    handler: async ({ query }) => {
       const [overview, kpis, samples, demo] = await Promise.all([
         getOverview(),
         getDashboardKpis(),
         listSamples({ limit: 500 }),
         hasDemoData(),
       ]);
-      return html(renderOverview({ overview, kpis, samples, demo }));
+      return html(
+        renderOverview({ overview, kpis, samples, demo, period: query.get("periodo") }),
+      );
     },
   },
   {

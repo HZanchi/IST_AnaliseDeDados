@@ -1,4 +1,4 @@
-import { escapeHtml, badge, table, layout, notice } from "../lib/html.mjs";
+import { escapeHtml, badge, table, layout, helpTip } from "../lib/html.mjs";
 import {
   formatDateTime,
   matrixLabel,
@@ -78,12 +78,14 @@ export function renderSamples({ samples, filters }) {
 
   const body = `
 <section>
-  <h2>Amostras <span class="muted">(${rows.length} de ${samples.length})</span></h2>
-  ${notice({
-    tone: "",
-    title: "Como ler a coluna Situação:",
-    body: `o veredito é calculado por legislação a partir da vista <code>v_sample_compliance_summary</code> e depois consolidado por amostra (pior veredito vence). <em>Sem limite</em> significa que nenhuma lei carregada se aplica à matriz/data da amostra.`,
-  })}
+  <div class="section-head">
+    <h2>Amostras <span class="muted">(${rows.length} de ${samples.length})</span></h2>
+    ${helpTip(
+      `<strong>Como ler a coluna Situação:</strong> o veredito é calculado por legislação a partir da vista <code>v_sample_compliance_summary</code> e depois consolidado por amostra (pior veredito vence). <em>Sem limite</em> significa que nenhuma lei carregada se aplica à matriz/data da amostra.`,
+      "Como ler a coluna Situação",
+      { align: "right" },
+    )}
+  </div>
   ${filterForm(filters)}
   ${breakdown(rows)}
   ${table({
@@ -104,7 +106,7 @@ export function renderSamples({ samples, filters }) {
       formatDateTime(s.collected_at),
       matrixLabel(s.matrix),
       badge(
-        s.status === "reported" ? "ok" : s.status === "void" ? "bad" : "neutral",
+        s.status === "reported" ? "info" : s.status === "void" ? "bad" : "neutral",
         sampleStatusLabel(s.status),
       ),
       stateBadge(s.state),
