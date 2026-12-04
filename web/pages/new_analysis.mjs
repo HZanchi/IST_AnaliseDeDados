@@ -148,7 +148,7 @@ export function renderNewAnalysis({ ctx, values = {}, errors = [], readOnly = fa
           <input id="collected_by" name="collected_by" type="text" value="${escapeHtml(values.collected_by || "")}" placeholder="ex.: Equipe de campo">
         </div>
         <div class="wiz-field">
-          <label for="analyst">Analista responsável</label>
+          <label for="analyst">Analista do laboratório</label>
           <input id="analyst" name="analyst" type="text" list="analysts" value="${escapeHtml(values.analyst || "")}" placeholder="ex.: Analista A">
           <datalist id="analysts">${ctx.analysts.map((a) => `<option value="${escapeHtml(a)}">`).join("")}</datalist>
         </div>
@@ -349,7 +349,7 @@ const WIZARD_SCRIPT = `(function () {
       "<div><dt>Ponto</dt><dd>" + esc(point ? point.dataset.name : "—") + "</dd></div>" +
       "<div><dt>Matriz</dt><dd>" + esc(DATA.matrixLabels[matrix()] || matrix()) + "</dd></div>" +
       "<div><dt>Coleta</dt><dd>" + esc(whenTxt) + "</dd></div>" +
-      "<div><dt>Analista</dt><dd>" + esc(analyst || "não informado") + "</dd></div>" +
+      "<div><dt>Analista do laboratório</dt><dd>" + esc(analyst || "não informado") + "</dd></div>" +
       "<div><dt>Resultados</dt><dd>" + results.length + "</dd></div>" +
       "</dl>" + head + failList + lawList;
   }
