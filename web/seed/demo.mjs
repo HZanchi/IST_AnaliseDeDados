@@ -16,6 +16,7 @@
  */
 import pg from "pg";
 import { databaseUrl } from "../lib/config.mjs";
+import { evaluate, limitApplies, limitSnapshot } from "../lib/verdicts.mjs";
 
 const { Client } = pg;
 
@@ -133,7 +134,8 @@ async function purgeDemo(client) {
       `DELETE FROM samples WHERE metadata->>'demo' = 'true'`,
     );
     const delPoints = await client.query(
-      `DELETE FROM sampling_points WHERE metadata->>'demo' = 'true'`,
+      `DELETE FROM sampling_points sp WHERE sp.metadata->>'demo' = 'true'
+         AND NOT EXISTS (SELECT 1 FROM samples s WHERE s.sampling_point_id = sp.id)`,
     );
     await client.query("COMMIT");
     console.log(
@@ -277,12 +279,7 @@ async function seedDemo(client) {
         const applicable = limitsRes.rows.filter(
           (ll) =>
             ll.parameter_code.toLowerCase() === code &&
-            // Espelho de limit_applies_to_matrix() no banco (PRO-13): 'any'
-            // casa com tudo; um valor físico casa só com a própria matriz;
-            // NULL não casa mais (coluna NOT NULL desde 0005_matrix_scope.sql).
-            (ll.applies_to_matrix === "any" || ll.applies_to_matrix === s.matrix) &&
-            (!ll.effective_from || ll.effective_from <= collectedAt.toISOString().slice(0, 10)) &&
-            (!ll.effective_to || ll.effective_to >= collectedAt.toISOString().slice(0, 10)),
+            limitApplies(ll, s.matrix, collectedAt.toISOString()),
         );
 
         for (const limit of applicable) {
@@ -300,15 +297,7 @@ async function seedDemo(client) {
               value,
               param.unit,
               outcome.reason,
-              JSON.stringify({
-                limit_kind: limit.limit_kind,
-                limit_value: limit.limit_value,
-                limit_lower: limit.limit_lower,
-                limit_upper: limit.limit_upper,
-                unit: limit.unit,
-                law: limit.law_code,
-                citation: limit.citation,
-              }),
+              JSON.stringify(limitSnapshot(limit)),
               RULE_VERSION,
               EVALUATED_BY,
               "veredito de demonstração — regras oficiais do projeto de dados ainda em definição",
@@ -333,71 +322,6 @@ async function seedDemo(client) {
     await client.query("ROLLBACK");
     throw err;
   }
-}
-
-/**
- * Regra simples de demonstração (NÃO é a regra oficial do projeto de dados):
- * compara valor canônico contra o limite, respeitando unidade e censura.
- */
-function evaluate(value, unit, limit, censored, dataStatus) {
-  if (dataStatus === "preliminary") {
-    return {
-      verdict: "indeterminate",
-      reason: "resultado preliminar — aguarda laudo final",
-    };
-  }
-  if (limit.conversion_status === "ambiguous" && (limit.limit_value === null || limit.limit_value === undefined)) {
-    return {
-      verdict: "indeterminate",
-      reason: "limite publicado sem valor canônico — conversão ambígua, exige conferência humana",
-    };
-  }
-  if (unit && limit.unit && unit !== limit.unit) {
-    return {
-      verdict: "indeterminate",
-      reason: `unidade do resultado (${unit}) difere da unidade canônica do limite (${limit.unit})`,
-    };
-  }
-  if (limit.limit_kind === "text") {
-    return {
-      verdict: "indeterminate",
-      reason: "limite textual — exige conferência manual",
-    };
-  }
-
-  const v = Number(value);
-  const cmp = (ok, reasonOk, reasonBad) =>
-    ok
-      ? { verdict: "compliant", reason: censored ? `censurado (${reasonOk})` : reasonOk }
-      : { verdict: "non_compliant", reason: censored ? `censurado (${reasonBad})` : reasonBad };
-
-  if (limit.limit_kind === "max") {
-    const lim = Number(limit.limit_value);
-    if (censored) {
-      // valor censurado: só dá para afirmar conformidade quando o próprio LD
-      // já está dentro do limite (o valor real é < LD ≤ limite).
-      return v <= lim
-        ? { verdict: "compliant", reason: `resultado abaixo do limite de detecção (${v}), que já está dentro do limite ${lim}` }
-        : { verdict: "indeterminate", reason: `resultado censurado e limite de detecção ${v} acima do limite legal ${lim}` };
-    }
-    return cmp(v <= lim, `valor ${v} ≤ limite ${lim}`, `valor ${v} > limite ${lim}`);
-  }
-  if (limit.limit_kind === "min") {
-    const lim = Number(limit.limit_value);
-    if (censored) {
-      return { verdict: "indeterminate", reason: "resultado censurado não permite avaliar um limite mínimo" };
-    }
-    return cmp(v >= lim, `valor ${v} ≥ limite ${lim}`, `valor ${v} < limite ${lim}`);
-  }
-  if (limit.limit_kind === "range") {
-    const lo = Number(limit.limit_lower);
-    const hi = Number(limit.limit_upper);
-    if (censored) {
-      return { verdict: "indeterminate", reason: "resultado censurado não permite avaliar uma faixa" };
-    }
-    return cmp(v >= lo && v <= hi, `valor ${v} dentro de ${lo}–${hi}`, `valor ${v} fora de ${lo}–${hi}`);
-  }
-  return null;
 }
 
 await main();

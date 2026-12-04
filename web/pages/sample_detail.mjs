@@ -153,7 +153,7 @@ function whyBlock(detail) {
   return "";
 }
 
-export function renderSampleDetail(detail, { demo = false } = {}) {
+export function renderSampleDetail(detail, { demo = false, fresh = false } = {}) {
   if (!detail) return null;
   const { sample } = detail;
 
@@ -183,8 +183,24 @@ export function renderSampleDetail(detail, { demo = false } = {}) {
 
   const coverageLine = `${detail.result_count} resultado(s) · ${detail.applicable_limits} limite(s) aplicável(eis) · ${detail.judged_limits} já julgado(s)`;
 
+  // recém-registrada pelo assistente: confirmação + próximos passos
+  const freshBanner = fresh
+    ? `<div class="fresh-banner" role="status">
+    <span class="fresh-mark">✓</span>
+    <div class="fresh-text">
+      <strong>Análise registrada.</strong>
+      <span>${detail.results.length} resultado(s) gravado(s) e comparado(s) com ${detail.judged_limits} limite(s) — o veredito abaixo já está no banco.</span>
+    </div>
+    <div class="fresh-actions">
+      <a class="btn btn-small" href="/">Ver na visão geral</a>
+      <a class="btn btn-small" href="/nova-analise">Registrar outra</a>
+    </div>
+  </div>`
+    : "";
+
   const body = `
-<section>
+${freshBanner}
+<section${fresh ? ' class="reveal"' : ""}>
   <div class="hero ${detail.state === "non_compliant" ? "hero-bad" : detail.state === "compliant" ? "hero-ok" : "hero-warn"}">
     <div class="hero-mark">${detail.state === "compliant" ? "✓" : detail.state === "non_compliant" ? "✕" : "i"}</div>
     <div>

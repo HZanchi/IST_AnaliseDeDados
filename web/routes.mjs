@@ -25,6 +25,9 @@ import { renderReport } from "./pages/report.mjs";
 import { buildSampleReport, ReportError, NO_TARGET_TOKENS } from "./lib/report.mjs";
 import { errorPage, notFoundPage } from "./lib/html.mjs";
 import { adminRoutes } from "./routes/admin.mjs";
+import { renderNewAnalysis } from "./pages/new_analysis.mjs";
+import { getWizardContext, validateAnalysis, createAnalysis } from "./lib/new_analysis.mjs";
+import { isReadOnly } from "./lib/config.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const stylesCss = readFileSync(join(here, "public", "styles.css"), "utf8");
@@ -159,7 +162,7 @@ export const routes = [
   {
     method: "GET",
     path: "/amostras/:code",
-    handler: async ({ params }) => {
+    handler: async ({ params, query }) => {
       const detail = await getSampleDetail(params.code);
       if (!detail) {
         return html(
@@ -171,7 +174,7 @@ export const routes = [
         );
       }
       const demo = Boolean(detail.sample.metadata?.demo);
-      return html(renderSampleDetail(detail, { demo }));
+      return html(renderSampleDetail(detail, { demo, fresh: query.get("nova") === "1" }));
     },
   },
   {
@@ -316,6 +319,42 @@ export const routes = [
           selectedParam,
         }),
       );
+    },
+  },
+  {
+    // assistente de cadastro guiado (amostra + resultados + vereditos)
+    method: "GET",
+    path: "/nova-analise",
+    handler: async () => {
+      const ctx = await getWizardContext();
+      return html(renderNewAnalysis({ ctx, readOnly: isReadOnly() }));
+    },
+  },
+  {
+    method: "POST",
+    path: "/nova-analise",
+    handler: async ({ body }) => {
+      const ctx = await getWizardContext();
+      const values = body || {};
+      if (isReadOnly()) {
+        return html(
+          renderNewAnalysis({
+            ctx,
+            values,
+            readOnly: true,
+            errors: [{ step: 4, message: "Modo somente leitura (READ_ONLY=1): o registro está desativado." }],
+          }),
+          403,
+        );
+      }
+      const { input, errors } = validateAnalysis(values, ctx);
+      if (errors.length) return html(renderNewAnalysis({ ctx, values, errors }), 422);
+      const code = await createAnalysis(input, ctx);
+      return {
+        status: 303,
+        headers: { location: `/amostras/${encodeURIComponent(code)}?nova=1` },
+        body: "",
+      };
     },
   },
   ...adminRoutes,

@@ -355,12 +355,13 @@ const NAV = [
   { id: "comparative", href: "/comparativo", label: "Comparativo" },
   { id: "limits", href: "/limites", label: "Limites" },
   { id: "admin", href: "/admin", label: "Editar dados" },
+  { id: "new", href: "/nova-analise", label: "+ Nova análise", cta: true },
 ];
 
 export function layout({ title, active = "overview", body, subtitle = "" }) {
   const nav = NAV.map(
     (item) =>
-      `<a href="${item.href}" class="${item.id === active ? "active" : ""}">${item.label}</a>`,
+      `<a href="${item.href}" class="${[item.id === active ? "active" : "", item.cta ? "nav-cta" : ""].join(" ").trim()}">${item.label}</a>`,
   ).join("");
 
   return `<!doctype html>
