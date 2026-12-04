@@ -249,7 +249,7 @@ function pairedTable(a, b) {
     .map((code) => byA.get(code) || byB.get(code))
     .sort((x, y) => new Date(y.collected_at) - new Date(x.collected_at))
     .map((r) => [
-      `<a href="/amostras/${encodeURIComponent(r.sample_code)}"><code>${escapeHtml(r.sample_code)}</code></a>`,
+      `<a class="sample-code" href="/amostras/${encodeURIComponent(r.sample_code)}">${escapeHtml(r.sample_code)}</a>`,
       formatDateTime(r.collected_at),
       `<span class="cell-wrap">${escapeHtml(r.point_name)}</span>`,
       valueCell(byA.get(r.sample_code), wA.get(r.sample_code), a.parameter.unit),

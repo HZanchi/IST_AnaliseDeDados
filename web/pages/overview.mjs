@@ -87,10 +87,10 @@ function recentSamplesTable(rows) {
     empty: "Nenhuma amostra carregada ainda.",
     rowLinks: rows.map((s) => `/amostras/${encodeURIComponent(s.code)}`),
     rows: rows.map((s) => [
-      `<a href="/amostras/${encodeURIComponent(s.code)}"><code>${escapeHtml(s.code)}</code></a>`,
-      `<span class="cell-wrap">${escapeHtml(s.point_name)}</span>`,
+      `<a class="sample-code" href="/amostras/${encodeURIComponent(s.code)}">${escapeHtml(s.code)}</a>`,
+      `<span class="cell-trunc cell-trunc-lg" title="${escapeHtml(`${s.point_name} (${s.point_code})`)}">${escapeHtml(s.point_name)}</span>`,
       dateTimeCell(s.collected_at),
-      matrixLabel(s.matrix),
+      `<span class="cell-trunc cell-trunc-lg" title="${escapeHtml(matrixLabel(s.matrix))}">${escapeHtml(matrixLabel(s.matrix))}</span>`,
       stateBadge(s.state),
       ...lawCells(s.perLaw, lawHeads(rows).length),
     ]),
@@ -149,7 +149,7 @@ function failuresTable(rows) {
     empty: "Nenhuma reprovação no período.",
     rowLinks: rows.map((r) => `/amostras/${encodeURIComponent(r.sample_code)}`),
     rows: rows.map((r) => [
-      `<a href="/amostras/${encodeURIComponent(r.sample_code)}"><code>${escapeHtml(r.sample_code)}</code></a>`,
+      `<a class="sample-code" href="/amostras/${encodeURIComponent(r.sample_code)}">${escapeHtml(r.sample_code)}</a>`,
       formatDateTime(r.collected_at),
       escapeHtml(r.parameter_name),
       r.value_numeric !== null && r.value_numeric !== undefined
@@ -463,7 +463,7 @@ function viewList(views) {
 /** Data em cima, hora embaixo (economiza largura nas tabelas). */
 function dateTimeCell(value) {
   const [date, time] = String(formatDateTime(value)).split(" ");
-  return time ? `${escapeHtml(date)}<br><span class="muted small">${escapeHtml(time)}</span>` : escapeHtml(date);
+  return time ? `${escapeHtml(date)} <span class="muted">${escapeHtml(time)}</span>` : escapeHtml(date);
 }
 
 export { stateTone, stateBadge, lawBadges, lawHeads, lawCells, dateTimeCell };

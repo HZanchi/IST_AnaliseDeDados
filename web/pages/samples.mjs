@@ -103,10 +103,10 @@ export function renderSamples({ samples, filters }) {
     sortable: true,
     empty: "Nenhuma amostra corresponde ao filtro (ou nenhuma amostra carregada).",
     rows: rows.map((s) => [
-      `<a href="/amostras/${encodeURIComponent(s.code)}"><code>${escapeHtml(s.code)}</code></a>`,
-      `<span class="cell-wrap">${escapeHtml(s.point_name)}<br><span class="muted">${escapeHtml(s.point_code)}</span></span>`,
+      `<a class="sample-code" href="/amostras/${encodeURIComponent(s.code)}">${escapeHtml(s.code)}</a>`,
+      `<span class="cell-trunc" title="${escapeHtml(`${s.point_name} (${s.point_code})`)}">${escapeHtml(s.point_name)}</span>`,
       dateTimeCell(s.collected_at),
-      `<span class="cell-wrap cell-narrow">${matrixLabel(s.matrix)}</span>`,
+      `<span class="cell-trunc cell-trunc-sm" title="${escapeHtml(matrixLabel(s.matrix))}">${escapeHtml(matrixLabel(s.matrix))}</span>`,
       s.analysts
         ? `<span class="analyst">${escapeHtml(s.analysts)}</span>`
         : `<span class="analyst analyst-none">não informado</span>`,

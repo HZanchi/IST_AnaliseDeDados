@@ -1225,3 +1225,39 @@ tr.row-link:hover { background: rgba(11, 92, 184, 0.06); }
   .cc-row { grid-template-columns: 12px 1fr 30px 40px; }
   .cc-track { display: none; }
 }
+
+/* ---------- código da amostra: etiqueta discreta (a linha inteira já é o link) ---------- */
+a.sample-code {
+  display: inline-block; padding: 2px 8px; border-radius: 6px;
+  font-family: var(--mono); font-size: 12px; font-weight: 600; letter-spacing: 0.01em;
+  color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
+  text-decoration: none; transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+}
+a.sample-code:hover, tr.row-link:hover a.sample-code {
+  color: var(--accent); border-color: rgba(11, 92, 184, 0.35); background: rgba(11, 92, 184, 0.06); text-decoration: none;
+}
+
+/* ---------- tabelas: uma linha por amostra; texto longo vira "…" (completo no hover) ---------- */
+.cell-trunc {
+  display: block; max-width: 136px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cell-trunc-sm { max-width: 112px; }
+table.sortable th, table.sortable td { padding-left: 6px; padding-right: 6px; }
+table.sortable th:first-child, table.sortable td:first-child { padding-left: 14px; }
+table.sortable a.sample-code { padding: 2px 6px; font-size: 11.5px; }
+table.sortable th { white-space: normal; }
+
+/* ---------- clique: o botão "afunda" um pouco ---------- */
+.btn, button, .cselect-btn, .button-link, .period-switch a, .cmp-swap, .cc-row, .fail-row, a.sample-code {
+  transition-property: transform, background, border-color, color, filter, box-shadow;
+  transition-duration: 0.15s; transition-timing-function: ease;
+}
+.btn:active, button:active, .cselect-btn:active, .button-link:active, .period-switch a:active,
+.cmp-swap:active, a.sample-code:active { transform: scale(0.96); transition-duration: 0.06s; }
+.cc-row:active, .fail-row:active { transform: scale(0.99); transition-duration: 0.06s; }
+.btn:disabled:active, button:disabled:active { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .btn:active, button:active, .cselect-btn:active, .button-link:active, .period-switch a:active,
+  .cmp-swap:active, a.sample-code:active, .cc-row:active, .fail-row:active { transform: none; }
+}
+.cell-trunc-lg { max-width: 230px; }

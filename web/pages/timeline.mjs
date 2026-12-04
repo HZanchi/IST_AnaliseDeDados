@@ -235,7 +235,7 @@ export function renderTimeline({ timeline, catalog, selectedCode }) {
         .filter(Boolean)
         .join(" ");
       return [
-        `<a href="/amostras/${encodeURIComponent(r.sample_code)}"><code>${escapeHtml(r.sample_code)}</code></a>`,
+        `<a class="sample-code" href="/amostras/${encodeURIComponent(r.sample_code)}">${escapeHtml(r.sample_code)}</a>`,
         formatDateTime(r.collected_at),
         escapeHtml(r.point_name),
         matrixLabel(r.matrix),
