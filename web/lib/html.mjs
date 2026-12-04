@@ -359,10 +359,11 @@ const NAV = [
 ];
 
 export function layout({ title, active = "overview", body, subtitle = "" }) {
-  const nav = NAV.map(
-    (item) =>
-      `<a href="${item.href}" class="${[item.id === active ? "active" : "", item.cta ? "nav-cta" : ""].join(" ").trim()}">${item.label}</a>`,
-  ).join("");
+  const link = (item) =>
+    `<a href="${item.href}" class="${[item.id === active ? "active" : "", item.cta ? "nav-cta" : ""].join(" ").trim()}">${item.label}</a>`;
+  // links no centro; a chamada para ação ("+ Nova análise") fica à direita
+  const nav = NAV.filter((item) => !item.cta).map(link).join("");
+  const cta = NAV.filter((item) => item.cta).map(link).join("");
 
   return `<!doctype html>
 <html lang="pt-BR">
@@ -380,6 +381,7 @@ export function layout({ title, active = "overview", body, subtitle = "" }) {
 <header class="topbar">
   <a class="brand" href="/"><img src="/img/unisenai_logo.png" alt="UniSENAI"><span>Projeto IST</span></a>
   <nav>${nav}</nav>
+  <div class="topbar-cta">${cta}</div>
 </header>
 <main>
 ${subtitle ? `<p class="page-subtitle">${subtitle}</p>` : ""}
